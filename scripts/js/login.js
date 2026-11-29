@@ -70,11 +70,13 @@ function loginFailure(data) {
 
   // Only show the forgot password box if the error is NOT caused by an
   // invalid TOTP token and this is no error response (= password is wrong)
-  if (!isErrorResponse && !isInvalidTOTP) {
-    const forgotPwBox = document.getElementById("forgot-pw-box");
-    forgotPwBox.classList.replace("card-info", "card-danger");
-    utils.toggleBoxCollapse(forgotPwBox, true);
+  if (isErrorResponse || isInvalidTOTP) {
+    return;
   }
+
+  const forgotPwBox = document.getElementById("forgot-pw-box");
+  forgotPwBox.classList.replace("card-info", "card-danger");
+  utils.toggleBoxCollapse(forgotPwBox, true);
 }
 
 function collapseForgotPwBox() {
