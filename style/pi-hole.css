@@ -654,7 +654,8 @@ footer a {
 .btn-outline-info,
 .btn-outline-warning,
 .btn-outline-danger {
-  --button-hover-bg: var(--button-bg);
+  --bs-btn-color: var(--button-bg);
+  --bs-btn-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
   --bs-btn-bg: transparent;
 }
 
@@ -971,11 +972,6 @@ footer a {
 
 .chart-legend li a.legend-label-text.clickable {
   cursor: pointer; /* Pointer cursor only for clickable items */
-}
-
-/*** Query Log page ***/
-[data-query-view] {
-  --bs-btn-color: var(--bs-body-color);
 }
 
 /* Allow and Deny buttons */
@@ -1576,6 +1572,17 @@ tfoot.add-new-item > tr > th {
 }
 .card-header-options .form-check-input {
   margin-top: 0.3rem;
+}
+
+@media screen and (max-width: 360px) {
+  .page-options .btn-group {
+    flex-wrap: wrap;
+  }
+  .page-options .btn-group .btn {
+  width: 100%;
+  margin-bottom: 0.2rem;
+  border-radius: var(--bs-border-radius-sm) !important;
+  }
 }
 
 /*** Group Management - Lists ***/
