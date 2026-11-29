@@ -1436,10 +1436,7 @@ tfoot.add-new-item > tr > th {
 }
 
 /* Domain and client column of the dashboard top lists */
-#domain-frequency td:first-child,
-#ad-frequency td:first-child,
-#client-frequency td:first-child,
-#client-frequency-blocked td:first-child {
+.page-index .table-responsive td:first-child {
   word-break: break-all;
 }
 
