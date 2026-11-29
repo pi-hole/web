@@ -10,7 +10,7 @@
 "use strict";
 
 let dhcpLeaesTable = null;
-const toasts = {};
+globalThis.toasts ??= {};
 
 // DHCP leases tooltips
 // Bootstrap 5 has no jQuery-plugin tooltip delegation, so lazily instantiate
@@ -184,7 +184,7 @@ function deleteLease() {
 
 function delLease(ip) {
   utils.disableAll();
-  toasts[ip] = utils.showAlert("info", "", "Deleting lease...", ip, null);
+  globalThis.toasts["delLease" + ip] = utils.showAlert("info", "", "Deleting lease...", ip, null);
 
   $.ajax({
     url: document.body.dataset.apiurl + "/dhcp/leases/" + encodeURIComponent(ip),
@@ -198,7 +198,7 @@ function delLease(ip) {
           "far fa-trash-alt",
           "Successfully deleted lease",
           ip,
-          toasts[ip]
+          globalThis.toasts["delLease" + ip]
         );
         dhcpLeaesTable.ajax.reload(null, false);
       } else {
@@ -207,7 +207,7 @@ function delLease(ip) {
           "",
           "Error while deleting lease: " + ip,
           response.lease,
-          toasts[ip]
+          globalThis.toasts["delLease" + ip]
         );
       }
 
@@ -222,7 +222,7 @@ function delLease(ip) {
         "",
         "Error while deleting lease: " + ip,
         jqXHR.responseText,
-        toasts[ip]
+        globalThis.toasts["delLease" + ip]
       );
       console.log(exception); // eslint-disable-line no-console
     });
@@ -338,13 +338,14 @@ $(document).on("click", ".save-static-row", function () {
   // Validate MAC and IP before saving
   const macValid = !hwaddr || utils.validateMAC(hwaddr);
   const ipValid = !ipaddr || utils.validateIPv4(ipaddr) || utils.validateIPv6Brackets(ipaddr);
-  const nameValid = !hostname || utils.validateHostnameStrict(hostname);
+  const nameValid = !hostname || utils.validateHostname(hostname);
   if (!macValid || !ipValid || !nameValid) {
     utils.showAlert(
       "error",
       "fa-times",
       "Cannot save: Invalid value found on the table",
-      "Please correct the highlighted fields before saving."
+      "Please correct the highlighted fields before saving.",
+      null
     );
     return;
   }
@@ -536,7 +537,7 @@ function renderStaticDHCPTable() {
       }
 
       const tdHostname = $(cell).addClass("static-hostname").text(parsed.hostname);
-      if (parsed.hostname && !utils.validateHostnameStrict(parsed.hostname)) {
+      if (parsed.hostname && !utils.validateHostname(parsed.hostname)) {
         tdHostname.addClass("table-danger");
       }
 
@@ -562,7 +563,8 @@ $(document).on("click", ".copy-to-static", function () {
       "warning",
       "",
       "Finish editing first",
-      "Please confirm or cancel the row you are editing before copying a lease."
+      "Please confirm or cancel the row you are editing before copying a lease.",
+      null
     );
     return;
   }
@@ -658,7 +660,7 @@ $(document).on("input blur paste", "#StaticDHCPTable td.static-ipaddr", function
 
 $(document).on("input blur paste", "#StaticDHCPTable td.static-hostname", function () {
   const val = $(this).text().trim();
-  if (val && !utils.validateHostnameStrict(val)) {
+  if (val && !utils.validateHostname(val)) {
     $(this).addClass("table-danger");
     $(this).attr(
       "title",
