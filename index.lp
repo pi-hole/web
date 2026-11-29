@@ -17,8 +17,8 @@ mg.include('scripts/lua/header_authenticated.lp','r')
         <div class="row">
             <div class="col-lg-3 col-sm-6">
                 <!-- small box -->
-                <div class="small-box text-bg-info no-user-select" id="total_queries" title="Total number of queries">
-                    <div class="inner">
+                <div class="small-box text-bg-info no-user-select" id="total_queries">
+                    <div class="inner" title="Total number of queries">
                         <p>Total Queries</p>
                         <h3 class="statistic"><span id="dns_queries">---</span></h3>
                     </div>
