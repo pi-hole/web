@@ -170,7 +170,7 @@ function initTable() {
       $("td:eq(2)", row).html(
         '<select id="type_' +
           dataId +
-          '" class="form-control">' +
+          '" class="form-select">' +
           '<option value="allow/exact"' +
           (data.type === "allow" && data.kind === "exact" ? " selected" : "") +
           ">Exact allow</option>" +
@@ -390,21 +390,21 @@ function initTable() {
   table.on("order.dt", () => {
     const order = table.order();
     if (order[0][0] !== 0 || order[0][1] !== "asc") {
-      $("#resetButton").removeClass("hidden");
+      $("#resetButton").removeClass("d-none");
     } else {
-      $("#resetButton").addClass("hidden");
+      $("#resetButton").addClass("d-none");
     }
   });
 
   $("#resetButton").on("click", () => {
     table.order([[0, "asc"]]).draw();
-    $("#resetButton").addClass("hidden");
+    $("#resetButton").addClass("d-none");
   });
 }
 
 // Enable "filter by type" functionality, using checkboxes
 $.fn.dataTable.ext.search.push((settings, searchData, index, rowData) => {
-  const types = $(".filter_types input:checkbox:checked")
+  const types = $(".card-header-options input:checkbox:checked")
     .map(function () {
       return this.value;
     })
@@ -413,7 +413,7 @@ $.fn.dataTable.ext.search.push((settings, searchData, index, rowData) => {
   const typeStr = rowData.type + "/" + rowData.kind;
   return Boolean(types.includes(typeStr));
 });
-$(".filter_types input:checkbox").on("change", () => {
+$(".card-header-options input:checkbox").on("change", () => {
   table.draw();
 });
 
@@ -605,11 +605,16 @@ function editDomain() {
     null
   );
   $.ajax({
+    // Identify the item with an "item" query parameter rather than a path
+    // segment. A segment equal to "." or ".." is a WHATWG URL dot segment that
+    // the browser strips while resolving the URL, so it could never be sent in
+    // the path. Using the query form for every edit keeps a single code path
+    // (requires the FTL "?item=" fallback, pi-hole/FTL#2953).
     url:
       document.body.dataset.apiurl +
       "/domains/" +
       newTypestr +
-      "/" +
+      "?item=" +
       encodeURIComponent(domainDecoded),
     method: "put",
     dataType: "json",
