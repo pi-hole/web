@@ -131,31 +131,38 @@ mg.include('scripts/lua/header_authenticated.lp','r')
 
         <div class="row">
             <div class="col-md-12">
+                <div class="card border-top flex-wrap flex-row gap-4 p-2 page-options">
+                    <div class="d-flex flex-wrap column-gap-3 row-gap-2 flex-grow-1">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Query Log view">
+                            <button type="button" class="btn btn-outline-primary" data-query-view="" aria-pressed="false">All queries</button>
+                            <button type="button" class="btn btn-outline-primary" data-query-view="blocklist" aria-pressed="false">Blocked only</button>
+                            <button type="button" class="btn btn-outline-primary" data-query-view="permitted" aria-pressed="false">Allowed only</button>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-1" title="Select which view should be shown by default when you load this page">
+                            <label for="default-query-view" class="mb-0 text-nowrap"><small>Default view</small></label>
+                            <select id="default-query-view" class="form-select form-select-sm w-auto">
+                                <option value="">All queries</option>
+                                <option value="blocklist">Blocked only</option>
+                                <option value="permitted">Allowed only</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-grow-1 flex-wrap align-items-center justify-content-end column-gap-3 row-gap-2">
+                        <div class="form-check"><input class="form-check-input" type="checkbox" id="live"><label class="form-check-label m-0" for="live">Live update</label></div>
+                        <button type="button" id="refresh" class="btn btn-sm btn-primary btn-flat">Refresh</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-12">
                 <div class="card" id="recent-queries">
                     <div class="card-header">
                         <h3 class="card-title">Recent Queries</h3>
-                        <div class="card-header-options">
-                            <div class="form-check"><input class="form-check-input" type="checkbox" id="live"><label class="form-check-label m-0" for="live">Live update</label></div>
-                            <button type="button" id="refresh" class="btn btn-sm btn-info btn-flat">Refresh</button>
-                        </div>
                     </div>
                     <!-- /.card-header -->
                     <div class="card-body">
-                        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Query Log view">
-                                <button type="button" class="btn btn-outline-secondary" data-query-view="" aria-pressed="false">All queries</button>
-                                <button type="button" class="btn btn-outline-secondary" data-query-view="blocklist" aria-pressed="false">Blocked only</button>
-                                <button type="button" class="btn btn-outline-secondary" data-query-view="permitted" aria-pressed="false">Allowed only</button>
-                            </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <label for="default-query-view" class="mb-0 text-nowrap">Default view</label>
-                                <select id="default-query-view" class="form-select form-select-sm w-auto">
-                                    <option value="">All queries</option>
-                                    <option value="blocklist">Blocked only</option>
-                                    <option value="permitted">Allowed only</option>
-                                </select>
-                            </div>
-                        </div>
                         <p>Click on a query log item to obtain additional information for this query.</p>
                         <table id="all-queries" class="table table-striped table-bordered" width="100%">
                             <thead>

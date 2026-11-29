@@ -654,8 +654,34 @@ footer a {
 .btn-outline-info,
 .btn-outline-warning,
 .btn-outline-danger {
-  --button-hover-bg: var(--button-bg);
+  --bs-btn-color: var(--button-bg);
+  --bs-btn-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
   --bs-btn-bg: transparent;
+}
+
+/* Adjust text contrast - outline buttons - Light theme */
+[data-bs-theme="light"] .btn-outline-info,
+[data-bs-theme="light"] .btn-outline-warning {
+  --bs-btn-color: color-mix(in oklab, var(--button-bg) 70%, var(--bs-body-color));
+}
+
+/* Adjust text contrast - outline buttons - Dark theme */
+[data-bs-theme="dark"] .btn-outline-primary,
+[data-bs-theme="dark"] .btn-outline-secondary,
+[data-bs-theme="dark"] .btn-outline-success,
+[data-bs-theme="dark"] .btn-outline-info,
+[data-bs-theme="dark"] .btn-outline-warning,
+[data-bs-theme="dark"] .btn-outline-danger {
+  --bs-btn-color: color-mix(in oklab, var(--button-bg) 62%, var(--bs-body-color));
+  --bs-btn-hover-color: #fff;
+}
+
+.high-contrast-dark .btn-outline-warning,
+.high-contrast-dark .btn-outline-info,
+.lcars [class*="btn-outline-"] {
+  --bs-btn-color: var(--button-bg);
+  --bs-btn-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
+  --bs-btn-hover-color: #000;
 }
 
 .btn-link {
@@ -971,11 +997,6 @@ footer a {
 
 .chart-legend li a.legend-label-text.clickable {
   cursor: pointer; /* Pointer cursor only for clickable items */
-}
-
-/*** Query Log page ***/
-[data-query-view] {
-  --bs-btn-color: var(--bs-body-color);
 }
 
 /* Allow and Deny buttons */
@@ -1576,6 +1597,17 @@ tfoot.add-new-item > tr > th {
 }
 .card-header-options .form-check-input {
   margin-top: 0.3rem;
+}
+
+@media screen and (max-width: 360px) {
+  .page-options .btn-group {
+    flex-wrap: wrap;
+  }
+  .page-options .btn-group .btn {
+    width: 100%;
+    margin-bottom: 0.2rem;
+    border-radius: var(--bs-border-radius-sm) !important;
+  }
 }
 
 /*** Group Management - Lists ***/
