@@ -12,6 +12,7 @@
 
 let table;
 let GETDict = {};
+globalThis.toasts ??= {};
 
 $(() => {
   GETDict = utils.parseQueryString();
@@ -169,7 +170,7 @@ function initTable() {
       $("td:eq(2)", row).html(
         '<select id="type_' +
           dataId +
-          '" class="form-control">' +
+          '" class="form-select">' +
           '<option value="allow/exact"' +
           (data.type === "allow" && data.kind === "exact" ? " selected" : "") +
           ">Exact allow</option>" +
@@ -387,21 +388,21 @@ function initTable() {
   table.on("order.dt", () => {
     const order = table.order();
     if (order[0][0] !== 0 || order[0][1] !== "asc") {
-      $("#resetButton").removeClass("hidden");
+      $("#resetButton").removeClass("d-none");
     } else {
-      $("#resetButton").addClass("hidden");
+      $("#resetButton").addClass("d-none");
     }
   });
 
   $("#resetButton").on("click", () => {
     table.order([[0, "asc"]]).draw();
-    $("#resetButton").addClass("hidden");
+    $("#resetButton").addClass("d-none");
   });
 }
 
 // Enable "filter by type" functionality, using checkboxes
 $.fn.dataTable.ext.search.push((settings, searchData, index, rowData) => {
-  const types = $(".filter_types input:checkbox:checked")
+  const types = $(".card-header-options input:checkbox:checked")
     .map(function () {
       return this.value;
     })
@@ -410,7 +411,7 @@ $.fn.dataTable.ext.search.push((settings, searchData, index, rowData) => {
   const typeStr = rowData.type + "/" + rowData.kind;
   return Boolean(types.includes(typeStr));
 });
-$(".filter_types input:checkbox").on("change", () => {
+$(".card-header-options input:checkbox").on("change", () => {
   table.draw();
 });
 
@@ -472,13 +473,14 @@ function addDomain() {
   const domainStr = JSON.stringify(domains);
 
   utils.disableAll();
-  utils.showAlert("info", "", "Adding domain(s)...", domainStr);
 
   if (domains.length === 0) {
     utils.enableAll();
-    utils.showAlert("warning", "", "Warning", "Please specify at least one domain");
+    utils.showAlert("warning", "", "Warning", "Please specify at least one domain", null);
     return;
   }
+
+  globalThis.toasts.AddDomain = utils.showAlert("info", "", "Adding domain(s)...", domainStr, null);
 
   // Check if the wildcard checkbox was marked and transform the domains into regex
   if (kind === "exact" && wildcardChecked) {
@@ -513,7 +515,7 @@ function addDomain() {
     }),
     success(data) {
       utils.enableAll();
-      utils.listsAlert("domain", domains, data);
+      utils.listsAlert("domain", domains, data, globalThis.toasts.AddDomain);
       $("#new_domain").val("");
       $("#new_domain_comment").val("");
       $("#new_regex").val("");
@@ -527,7 +529,13 @@ function addDomain() {
     error(data, exception) {
       apiFailure(data);
       utils.enableAll();
-      utils.showAlert("error", "", "Error while adding new domain", data.responseText);
+      utils.showAlert(
+        "error",
+        "",
+        "Error while adding new domain",
+        data.responseText,
+        globalThis.toasts.AddDomain
+      );
       console.log(exception); // eslint-disable-line no-console
     },
   });
@@ -586,13 +594,25 @@ function editDomain() {
 
   utils.disableAll();
   const domainDecoded = utils.hexDecode(domain.split("_", 1)[0]);
-  utils.showAlert("info", "", "Editing domain...", domainDecoded);
+
+  globalThis.toasts.DelGroupDomain = utils.showAlert(
+    "info",
+    "",
+    "Editing domain...",
+    domainDecoded,
+    null
+  );
   $.ajax({
+    // Identify the item with an "item" query parameter rather than a path
+    // segment. A segment equal to "." or ".." is a WHATWG URL dot segment that
+    // the browser strips while resolving the URL, so it could never be sent in
+    // the path. Using the query form for every edit keeps a single code path
+    // (requires the FTL "?item=" fallback, pi-hole/FTL#2953).
     url:
       document.body.dataset.apiurl +
       "/domains/" +
       newTypestr +
-      "/" +
+      "?item=" +
       encodeURIComponent(domainDecoded),
     method: "put",
     dataType: "json",
@@ -607,7 +627,7 @@ function editDomain() {
     }),
     success(data) {
       utils.enableAll();
-      processGroupResult(data, "domain", done, notDone);
+      processGroupResult(data, "domain", done, notDone, globalThis.toasts.DelGroupDomain);
       table.ajax.reload(null, false);
     },
     error(data, exception) {
@@ -617,7 +637,8 @@ function editDomain() {
         "error",
         "",
         "Error while " + notDone + " domain " + domainDecoded,
-        data.responseText
+        data.responseText,
+        globalThis.toasts.DelGroupDomain
       );
       console.log(exception); // eslint-disable-line no-console
     },

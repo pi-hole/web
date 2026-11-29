@@ -25,7 +25,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
         <div class="row">
             <div class="col-md-12">
                 <div class="card card-info collapsed-card">
-                    <div class="card-header pointer no-user-select p-4" data-lte-toggle="card-collapse">
+                    <div class="card-header pointer no-user-select" data-lte-toggle="card-collapse">
                         <h3 class="card-title">Advanced filtering</h3>
                         <div class="card-tools float-end">
                             <button type="button" class="btn btn-tool">
@@ -37,7 +37,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                     <!-- /.card-header -->
                     <div class="card-body">
                         <div class="row">
-                            <div class="form-group col-md-6">
+                            <div class="mb-3 col-md-6">
                                 <div class="input-group">
                                 <span class="input-group-text">
                                     <i class="far fa-clock"></i>
@@ -46,71 +46,71 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                                 </div>
                                 <small id="querytime-note" class="form-text text-muted" style="margin-top: 5px;"></small>
                             </div>
-                            <div class="form-group col-md-6">
+                            <div class="mb-3 col-md-6">
                                 <div class="form-check"><input class="form-check-input" type="checkbox" id="disk"><label class="form-check-label" for="disk">Query on-disk data. This is <em>a lot</em> slower but necessary if you want to obtain queries older than 24 hours. This option disables live update.</label></div>
                             </div>
                         </div>
                         <div class="row">
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>Domain*</label>
-                                    <select id="domain_filter" class="form-control" placeholder="">
+                                    <select id="domain_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>Client (by IP)*</label>
-                                    <select id="client_ip_filter" class="form-control" placeholder="">
+                                    <select id="client_ip_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>Client (by name)*</label>
-                                    <select id="client_name_filter" class="form-control" placeholder="">
+                                    <select id="client_name_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>Upstream*</label>
-                                    <select id="upstream_filter" class="form-control" placeholder="">
+                                    <select id="upstream_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>Type</label>
-                                    <select id="type_filter" class="form-control" placeholder="">
+                                    <select id="type_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>Status</label>
-                                    <select id="status_filter" class="form-control" placeholder="">
+                                    <select id="status_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>Reply</label>
-                                    <select id="reply_filter" class="form-control" placeholder="">
+                                    <select id="reply_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
-                                <div class="form-group">
+                                <div class="mb-3">
                                     <label>DNSSEC status</label>
-                                    <select id="dnssec_filter" class="form-control" placeholder="">
+                                    <select id="dnssec_filter" class="form-select" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
@@ -120,7 +120,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                     <!-- /.card-body -->
                     <div class="card-footer clearfix">
                         <span class="float-start">* These input fields allow manual input as well. Use <code>*</code> for wildcard search. An <code>_</code> can be used as a single-character wildcard. If you want to search for <code>_</code> explicitly, then you must escape it like <code>\_</code></span>
-                        <span class="float-end">Click "Refresh" below to apply.</span>
+                        <span class="float-end">Click "Refresh" below to apply. With "Live update" enabled, changes are also applied automatically.</span>
                     </div>
                     <!-- /.card -->
                 </div>
@@ -134,13 +134,28 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                 <div class="card" id="recent-queries">
                     <div class="card-header">
                         <h3 class="card-title">Recent Queries</h3>
-                        <div class="float-end align-click-options">
-                            <span class="form-check"><input class="form-check-input" type="checkbox" id="live"><label class="form-check-label" for="live">Live update</label></span>
+                        <div class="card-header-options">
+                            <div class="form-check"><input class="form-check-input" type="checkbox" id="live"><label class="form-check-label m-0" for="live">Live update</label></div>
                             <button type="button" id="refresh" class="btn btn-sm btn-info btn-flat">Refresh</button>
                         </div>
                     </div>
                     <!-- /.card-header -->
                     <div class="card-body">
+                        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Query Log view">
+                                <button type="button" class="btn btn-outline-secondary" data-query-view="" aria-pressed="false">All queries</button>
+                                <button type="button" class="btn btn-outline-secondary" data-query-view="blocklist" aria-pressed="false">Blocked only</button>
+                                <button type="button" class="btn btn-outline-secondary" data-query-view="permitted" aria-pressed="false">Allowed only</button>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <label for="default-query-view" class="mb-0 text-nowrap">Default view</label>
+                                <select id="default-query-view" class="form-select form-select-sm w-auto">
+                                    <option value="">All queries</option>
+                                    <option value="blocklist">Blocked only</option>
+                                    <option value="permitted">Allowed only</option>
+                                </select>
+                            </div>
+                        </div>
                         <p>Click on a query log item to obtain additional information for this query.</p>
                         <table id="all-queries" class="table table-striped table-bordered" width="100%">
                             <thead>
