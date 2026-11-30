@@ -351,17 +351,22 @@ function formatInfo(data) {
   // Parse Query Status
   const dnssec = parseDNSSEC(data);
   const queryStatus = parseQueryStatus(data);
-  const divStart = '<div class="w-auto">';
+
+  // Helper to format detail blocks
+  const addDetail = (title, value) => {
+    let item = "<div>";
+    if (title !== "") {
+      item += `<span class="text-secondary me-2">${title}:</span>`;
+    }
+    return item + `${value}</div>`;
+  };
+
   let statusInfo = "";
   if (queryStatus.colorClass !== false) {
-    statusInfo =
-      divStart +
-      "Query Status:&nbsp;&nbsp;" +
-      '<strong><span class="' +
-      queryStatus.colorClass +
-      '">' +
-      queryStatus.fieldtext +
-      "</span></strong></div>";
+    statusInfo = addDetail(
+      "Status",
+      `<strong class="${queryStatus.colorClass}">${queryStatus.fieldtext}</strong>`
+    );
   }
 
   let listInfo = "";
@@ -371,28 +376,24 @@ function formatInfo(data) {
       data.domain !== "hidden"
         ? `, <a href="search?domain=${encodeURIComponent(queryStatus.isCNAME ? data.cname : data.domain)}" target="_blank">search lists</a>`
         : "";
-    listInfo = `${divStart}Query was ${queryStatus.matchText}${searchLink}</div>`;
+    listInfo = addDetail(null, `Query was ${queryStatus.matchText}${searchLink}`);
   }
 
   let cnameInfo = "";
   if (queryStatus.isCNAME) {
-    cnameInfo =
-      divStart +
-      "Query was blocked during CNAME inspection of&nbsp;&nbsp;" +
-      utils.escapeHtml(data.cname) +
-      "</div>";
+    cnameInfo = addDetail(
+      null,
+      `Query was blocked during CNAME inspection of ${utils.escapeHtml(data.cname)}`
+    );
   }
 
   // Show TTL if applicable
   let ttlInfo = "";
   if (data.ttl > 0) {
-    ttlInfo =
-      divStart +
-      "Time-to-live (TTL):&nbsp;&nbsp;" +
-      moment.duration(data.ttl, "s").humanize() +
-      " (" +
-      data.ttl +
-      "s)</div>";
+    ttlInfo = addDetail(
+      "Time-to-live (TTL)",
+      moment.duration(data.ttl, "s").humanize() + ` (${data.ttl}s)`
+    );
   }
 
   // Show client information, show hostname only if available
@@ -400,51 +401,48 @@ function formatInfo(data) {
     data.client.name !== null && data.client.name.length > 0
       ? utils.escapeHtml(data.client.name) + " (" + utils.escapeHtml(data.client.ip) + ")"
       : utils.escapeHtml(data.client.ip);
-  const clientInfo = divStart + "Client:&nbsp;&nbsp;<strong>" + ipInfo + "</strong></div>";
+  const clientInfo = addDetail("Client", "<strong>" + ipInfo + "</strong>");
 
   // Show DNSSEC status if applicable
   let dnssecInfo = "";
   if (dnssec.color !== "") {
-    dnssecInfo =
-      divStart +
-      'DNSSEC status:&nbsp;&nbsp;<strong><span class="' +
-      dnssec.color +
-      '">' +
-      dnssec.text +
-      "</span></strong></div>";
+    dnssecInfo = addDetail(
+      "DNSSEC status",
+      `<strong class="${dnssec.color}">${dnssec.text}</strong>`
+    );
   }
 
   // Show long-term database information if applicable
   let dbInfo = "";
   if (data.dbid !== false) {
-    dbInfo = divStart + "Database ID:&nbsp;&nbsp;" + data.id + "</div>";
+    dbInfo = addDetail("Database ID", data.id);
   }
 
   // Always show reply info, add reply delay if applicable
   let replyInfo = "";
   replyInfo =
     data.reply.type !== "UNKNOWN"
-      ? divStart + `Reply:&nbsp;&nbsp;${utils.escapeHtml(data.reply.type)}</div>`
-      : divStart + "Reply:&nbsp;&nbsp;No reply received</div>";
+      ? addDetail("Reply", utils.escapeHtml(data.reply.type))
+      : addDetail("Reply", "No reply received");
 
   // Show extended DNS error if applicable
   let edeInfo = "";
   if (data.ede !== null && data.ede.text !== null) {
-    edeInfo = divStart + "Extended DNS error:&nbsp;&nbsp;<strong";
+    let edeClass = "";
     if (dnssec.color !== "") {
-      edeInfo += ' class="' + dnssec.color + '"';
+      edeClass = ' class="' + dnssec.color + '"';
     }
 
-    edeInfo += ">" + utils.escapeHtml(data.ede.text) + "</strong></div>";
+    edeInfo += addDetail(
+      "Extended DNS error",
+      `<strong${edeClass}>${utils.escapeHtml(data.ede.text)}</strong>`
+    );
   }
 
   // Compile extra info for displaying
   return (
-    '<div class="row">' +
-    divStart +
-    "Query received on:&nbsp;&nbsp;" +
-    moment.unix(data.time).format("Y-MM-DD HH:mm:ss.SSS z") +
-    "</div>" +
+    '<div class="d-sm-flex flex-wrap column-gap-4 row-gap-1">' +
+    addDetail("Received on", moment.unix(data.time).format("Y-MM-DD HH:mm:ss.SSS z")) +
     clientInfo +
     dnssecInfo +
     edeInfo +
@@ -634,18 +632,21 @@ $(() => {
         return d;
       },
     },
+    responsive: {
+      details: false,
+    },
     serverSide: true,
     dom:
       "<'row'<'col-sm-4'l><'col-sm-8'p>>" +
-      "<'row'<'col-sm-12'<'table-responsive'tr>>>" +
+      "<'row'<'col-sm-12'tr>>" +
       "<'row'<'col-sm-5'i><'col-sm-7'p>>",
-    autoWidth: false,
     processing: false,
     order: [[0, "desc"]],
     columns: [
       {
         data: "time",
-        width: "10%",
+        responsivePriority: 1,
+        className: "dt-left",
         render(data, type) {
           if (type === "display") {
             return moment.unix(data).format("Y-MM-DD [<br class='d-xl-none'>]HH:mm:ss z");
@@ -655,12 +656,12 @@ $(() => {
         },
         searchable: false,
       },
-      { data: "status", width: "1%", searchable: false },
-      { data: "type", width: "1%", searchable: false },
-      { data: "domain", width: "45%" },
-      { data: "client.ip", width: "29%", type: "ip-address" },
-      { data: "reply.time", width: "4%", render: formatReplyTime, searchable: false },
-      { data: null, width: "10%", sortable: false, searchable: false },
+      { data: "status", responsivePriority: 1, searchable: false },
+      { data: "type", responsivePriority: 10, searchable: false },
+      { data: "domain", className: "all" },
+      { data: "client.ip", responsivePriority: 1, type: "ip-address" },
+      { data: "reply.time", render: formatReplyTime, searchable: false },
+      { data: null, className: "all dt-center", sortable: false, searchable: false },
     ],
     lengthMenu: [
       [10, 25, 50, 100, 500, 1000],
@@ -778,7 +779,7 @@ $(() => {
 
           // Replace footer text with input field for searchable columns
           const input = document.createElement("input");
-          input.classList.add("form-control", "form-control-sm", "w-auto");
+          input.classList.add("form-control", "form-control-sm");
           input.placeholder = this.footer().textContent;
           this.footer().replaceChildren(input);
 

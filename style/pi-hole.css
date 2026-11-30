@@ -1410,18 +1410,27 @@ tfoot.add-new-item > tr > th {
   padding: 2px 5px;
 }
 
-/* TODO: maybe we should use the "Responsive" datatables plugin to automatically handle too many columns */
-/* Optimize Queries-Table for small screens */
-/* Time column */
-#all-queries td:nth-of-type(1),
-/* Reply time column */
-#all-queries td:nth-of-type(6) {
-  white-space: nowrap;
+/* Optimize Query Log table for small screens */
+/* Status icon column width */
+#all-queries col[data-dt-column="1"] {
+  width: 1% !important;
+  max-width: 34px;
+}
+/* Action button column width */
+#all-queries col:last-of-type {
+  width: 1% !important;
+  max-width: 82px;
+}
+/* Child row (details row) */
+#all-queries .details-row > div > div {
+  white-space: normal;
+}
+td.details-row {
+  box-shadow: none !important;
 }
 
 /* Domain column */
 #all-queries td:nth-of-type(4) {
-  min-width: 200px;
   word-break: break-all;
   white-space: pre-wrap;
 }
