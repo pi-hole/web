@@ -164,11 +164,11 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                     <!-- /.card-header -->
                     <div class="card-body">
                         <p>Click on a query log item to obtain additional information for this query.</p>
-                        <table id="all-queries" class="table table-striped table-bordered" width="100%">
+                        <table id="all-queries" class="table table-striped table-bordered dt-responsive nowrap w-100">
                             <thead>
                                 <tr>
                                     <th>Time</th>
-                                    <th></th>
+                                    <th title="Status"></th>
                                     <th>Type</th>
                                     <th>Domain</th>
                                     <th>Client</th>
@@ -179,7 +179,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                             <tfoot>
                                 <tr>
                                     <th>Time</th>
-                                    <th></th>
+                                    <th title="Status"></th>
                                     <th>Type</th>
                                     <th>Domain</th>
                                     <th>Client</th>
