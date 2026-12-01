@@ -233,13 +233,8 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                             </div>
                         </div>
                         <div class="card-footer text-body-secondary small">
-                            A cluster holds at most eight nodes: every node polls every other one,
-                            so what a round costs grows with the square of the size. Identities are
-                            drawn once per node and never collide - the reachable node with the
-                            lowest one serves DHCP and anchors the virtual IP address, so every node
-                            reaches the same answer without asking anybody. The clock column is how
-                            far each peer is from this one - a node further than +/- 2 s away is not
-                            synchronized with until it agrees again.
+                            Up to eight nodes. A node whose clock is off by more than 2 s is not
+                            synced until it agrees again.
                         </div>
                     </div>
                 </div>
@@ -258,9 +253,8 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                                         id="toggle-failover" data-key="cluster.dhcp.failover">
                                 <label class="form-check-label" for="toggle-failover">
                                     <strong>Hand DHCP over when a node fails</strong><br>
-                                    <span class="text-body-secondary small">The reachable node with
-                                    the lowest identity serves DHCP, and the others keep theirs off
-                                    until they are needed</span>
+                                    <span class="text-body-secondary small">One node serves DHCP,
+                                    another takes over when it fails</span>
                                 </label>
                             </div>
                             <p class="text-body-secondary small mb-0">

@@ -320,9 +320,6 @@ function renderTopology(list, data) {
 
   // What a node is doing goes inside its circle: colour is reserved for
   // whether it can be reached, so roles have to be readable rather than green
-  // Whoever serves DHCP, or would if it were switched on: the node with the
-  // lowest identity among those answering. Naming it is the only thing the
-  // "leader" ever meant, so it is said where it applies instead of in a header
   const roles = entry => {
     const marks = [];
     // Only where leases are actually being handed out. Which node would take
