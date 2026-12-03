@@ -70,11 +70,13 @@ function loginFailure(data) {
 
   // Only show the forgot password box if the error is NOT caused by an
   // invalid TOTP token and this is no error response (= password is wrong)
-  if (!isErrorResponse && !isInvalidTOTP) {
-    const forgotPwBox = document.getElementById("forgot-pw-box");
-    forgotPwBox.classList.replace("card-info", "card-danger");
-    utils.toggleBoxCollapse(forgotPwBox, true);
+  if (isErrorResponse || isInvalidTOTP) {
+    return;
   }
+
+  const forgotPwBox = document.getElementById("forgot-pw-box");
+  forgotPwBox.classList.replace("card-info", "card-danger");
+  utils.toggleBoxCollapse(forgotPwBox, true);
 }
 
 function collapseForgotPwBox() {
@@ -192,12 +194,14 @@ $(() => {
     .fail(xhr => {
       const session = xhr.responseJSON.session;
       // If TOTP is enabled, show the input field and add the required attribute
-      if (session.totp === true) {
-        $("#totp_input").removeClass("d-none");
-        $("#totp").attr("required", "required");
-        $("#totp-forgotten-title").removeClass("d-none");
-        $("#totp-forgotten-body").removeClass("d-none");
+      if (session.totp !== true) {
+        return;
       }
+
+      $("#totp_input").removeClass("d-none");
+      $("#totp").attr("required", "required");
+      $("#totp-forgotten-title").removeClass("d-none");
+      $("#totp-forgotten-body").removeClass("d-none");
     });
 
   // Get information about HTTPS port and DNS status
@@ -209,17 +213,19 @@ $(() => {
     }
 
     // Generate HTTPS redirection link (only used if not already HTTPS)
-    if (location.protocol !== "https:" && data.https_port !== 0) {
-      let url = "https://" + location.hostname;
-      if (data.https_port !== 443) {
-        url += ":" + data.https_port;
-      }
-
-      url += location.pathname + location.search + location.hash;
-
-      $("#https-link").attr("href", url);
-      $("#insecure-box").show();
+    if (location.protocol === "https:" || data.https_port === 0) {
+      return;
     }
+
+    let url = "https://" + location.hostname;
+    if (data.https_port !== 443) {
+      url += ":" + data.https_port;
+    }
+
+    url += location.pathname + location.search + location.hash;
+
+    $("#https-link").attr("href", url);
+    $("#insecure-box").show();
   });
 
   // Clear TOTP field
