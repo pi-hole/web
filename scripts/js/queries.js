@@ -567,7 +567,8 @@ $("#live").on("click", function () {
 
 function liveUpdate() {
   if (liveMode) {
-    refreshTable();
+    // Keep the user on the page they are viewing
+    refreshTable(false);
   }
 }
 
@@ -836,7 +837,8 @@ $(() => {
     }
   });
 
-  $("#refresh").on("click", refreshTable);
+  // Applying (new) filters starts again from the first page
+  $("#refresh").on("click", () => refreshTable());
   $("[data-query-view]").on("click", event => {
     applyQueryView(event.currentTarget.dataset.queryView);
   });
@@ -856,7 +858,7 @@ $(() => {
   });
 });
 
-function refreshTable() {
+function refreshTable(resetPage = true) {
   // Set cursor to NULL so we pick up newer queries
   cursor = null;
 
@@ -869,5 +871,8 @@ function refreshTable() {
   activeFilters.from = from;
   activeFilters.until = until;
   const apiUrl = getAPIURL(activeFilters);
-  table.ajax.url(apiUrl).draw();
+  // Changed filters start again from page 1, as the current page may no longer exist
+  const filtersChanged = apiUrl !== table.ajax.url();
+  // draw(false) keeps the current paging position, draw() resets to page 1
+  table.ajax.url(apiUrl).draw(resetPage || filtersChanged);
 }
