@@ -17,15 +17,15 @@ mg.include('scripts/lua/header_authenticated.lp','r')
         <div class="row">
             <div class="col-lg-3 col-sm-6">
                 <!-- small box -->
-                <div class="small-box text-bg-info no-user-select" id="total_queries" title="Total number of queries">
-                    <div class="inner">
+                <div class="small-box text-bg-info no-user-select" id="total_queries">
+                    <div class="inner" title="Total number of queries">
                         <p>Total Queries</p>
                         <h3 class="statistic"><span id="dns_queries">---</span></h3>
                     </div>
                     <div class="icon">
                         <i class="fas fa-globe-americas"></i>
                     </div>
-                    <a href="network" class="small-box-footer" id="total_clients">
+                    <a href="network" class="small-box-footer">
                         <span id="active_clients">-</span> active clients <i class="fa fa-arrow-circle-right"></i>
                     </a>
                 </div>
