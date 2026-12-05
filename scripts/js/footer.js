@@ -36,6 +36,10 @@ function secondsTimeSpanToHMS(seconds) {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+// The state a running countdown belongs to, so that a state change stops the
+// countdown left behind instead of letting both run at once
+let countDownState = null;
+
 function piholeChanged(blocking, timer = null) {
   const status = $("#status");
   const ena = $("#pihole-enable");
@@ -44,7 +48,19 @@ function piholeChanged(blocking, timer = null) {
 
   if (timer !== null && Number(timer) > 0) {
     enaT.text(Date.now() + Number(timer) * 1000);
-    setTimeout(countDown, 100);
+    if (countDownState !== blocking) {
+      // The countdown moved to the other state, so clear what it left behind
+      $("#enableCountdown, #disableCountdown").text("");
+    }
+
+    countDownState = blocking;
+    setTimeout(() => countDown(blocking), 100);
+  } else {
+    // No timer is pending. Drop the target of an earlier one so that a
+    // countdown still running stops instead of counting towards a stale time
+    enaT.text("");
+    countDownState = null;
+    $("#enableCountdown, #disableCountdown").text("");
   }
 
   switch (blocking) {
@@ -83,25 +99,38 @@ function piholeChanged(blocking, timer = null) {
   }
 }
 
-function countDown() {
-  const ena = $("#enableLabel");
+// Called without an argument (on page load) the countdown adopts whichever
+// state is pending
+function countDown(blocking = countDownState) {
+  // A timer counts towards the state blocking is about to flip into: a timed
+  // "disable" counts towards blocking being enabled again, while a timed
+  // "enable" (as set by `pihole enable <time>`) counts towards it being
+  // disabled again. Each state counts down on the item it shows.
+  const enabling = blocking !== "enabled";
+  const counter = enabling ? $("#enableCountdown") : $("#disableCountdown");
 
-  //Stop and remove timer when user enabled early
-  if ($("#pihole-enable").is(":hidden")) {
-    ena.text("Enable Blocking");
+  //Stop and remove timer when the state changed before the timer ran out
+  const enaT = $("#enableTimer");
+  if (countDownState !== blocking || enaT.text() === "") {
+    counter.text("");
     return;
   }
 
-  const enaT = $("#enableTimer");
   const target = new Date(Math.trunc(Number(enaT.text())));
   const seconds = Math.round((target.getTime() - Date.now()) / 1000);
 
   if (seconds > 0) {
-    setTimeout(countDown, 1000);
-    ena.text("Enable Blocking (" + secondsTimeSpanToHMS(seconds) + ")");
+    setTimeout(() => countDown(blocking), 1000);
+    // "Disable Blocking" already carries the arrow of its submenu, so its
+    // countdown goes on a line of its own rather than behind the label
+    counter.text(
+      enabling
+        ? " (" + secondsTimeSpanToHMS(seconds) + ")"
+        : secondsTimeSpanToHMS(seconds) + " remaining"
+    );
   } else {
-    ena.text("Enable Blocking");
-    piholeChanged("enabled", null);
+    counter.text("");
+    piholeChanged(enabling ? "enabled" : "disabled", null);
     if (localStorage) {
       localStorage.removeItem("countDownTarget");
     }
