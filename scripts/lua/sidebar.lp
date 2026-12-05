@@ -173,6 +173,11 @@
                                 </a>
                             </li>
                             <li class="nav-item settings-level-expert d-none">
+                                <a href="<?=webhome?>settings/cluster" class="nav-link<? if scriptname == 'settings/cluster' then ?> active<? end ?>">
+                                    <i class="nav-icon fa-fw fa-solid fa-diagram-project"></i> <p>Cluster</p>
+                                </a>
+                            </li>
+                            <li class="nav-item settings-level-expert d-none">
                                 <a href="<?=webhome?>settings/all" class="nav-link<? if scriptname == 'settings/all' then ?> active<? end ?>">
                                     <i class="nav-icon fa-fw fa-solid fa-pen-to-square"></i> <p>All settings</p>
                                 </a>
@@ -246,13 +251,6 @@
                                 </a>
                             </li>
                         </ul>
-                    </li>
-
-                    <!-- HA cluster -->
-                    <li class="nav-item">
-                        <a href="<?=webhome?>settings/cluster" class="nav-link<? if scriptname == 'settings/cluster' then ?> active<? end ?>">
-                            <i class="nav-icon fa fa-fw fa-diagram-project"></i> <p>HA cluster</p>
-                        </a>
                     </li>
 
                     <!-- Donate button -->
