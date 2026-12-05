@@ -10,6 +10,7 @@
 "use strict";
 
 let table;
+globalThis.toasts ??= {};
 
 function handleAjaxError(xhr, textStatus) {
   if (textStatus === "timeout") {
@@ -213,15 +214,15 @@ $(() => {
   table.on("order.dt", () => {
     const order = table.order();
     if (order[0][0] !== 0 || order[0][1] !== "asc") {
-      $("#resetButton").removeClass("hidden");
+      $("#resetButton").removeClass("d-none");
     } else {
-      $("#resetButton").addClass("hidden");
+      $("#resetButton").addClass("d-none");
     }
   });
 
   $("#resetButton").on("click", () => {
     table.order([[0, "asc"]]).draw();
-    $("#resetButton").addClass("hidden");
+    $("#resetButton").addClass("d-none");
   });
 });
 
@@ -250,14 +251,15 @@ function addGroup() {
   const groupStr = JSON.stringify(names);
 
   utils.disableAll();
-  utils.showAlert("info", "", "Adding group(s)...", groupStr);
 
   if (names.length === 0) {
     // enable the ui elements again
     utils.enableAll();
-    utils.showAlert("warning", "", "Warning", "Please specify a group name");
+    utils.showAlert("warning", "", "Warning", "Please specify a group name", null);
     return;
   }
+
+  globalThis.toasts.AddGroup = utils.showAlert("info", "", "Adding group(s)...", groupStr, null);
 
   $.ajax({
     url: document.body.dataset.apiurl + "/groups",
@@ -272,7 +274,7 @@ function addGroup() {
     }),
     success(data) {
       utils.enableAll();
-      utils.listsAlert("group", names, data);
+      utils.listsAlert("group", names, data, globalThis.toasts.AddGroup);
       $("#new_name").val("");
       $("#new_comment").val("");
       table.ajax.reload();
@@ -284,7 +286,13 @@ function addGroup() {
     error(data, exception) {
       apiFailure(data);
       utils.enableAll();
-      utils.showAlert("error", "", "Error while adding new group", data.responseText);
+      utils.showAlert(
+        "error",
+        "",
+        "Error while adding new group",
+        data.responseText,
+        globalThis.toasts.AddGroup
+      );
       console.log(exception); // eslint-disable-line no-console
     },
   });
@@ -326,9 +334,12 @@ function editGroup() {
   }
 
   utils.disableAll();
-  utils.showAlert("info", "", "Editing group...", oldName);
+  globalThis.toasts.EditGroup = utils.showAlert("info", "", "Editing group...", oldName, null);
   $.ajax({
-    url: document.body.dataset.apiurl + "/groups/" + oldName,
+    // Identify the group with an "item" query parameter rather than a path
+    // segment, so a name of "." or ".." (a WHATWG URL dot segment the browser
+    // strips) survives (requires the FTL "?item=" fallback, pi-hole/FTL#2953).
+    url: document.body.dataset.apiurl + "/groups?item=" + encodeURIComponent(oldName),
     method: "put",
     dataType: "json",
     processData: false,
@@ -340,7 +351,7 @@ function editGroup() {
     }),
     success(data) {
       utils.enableAll();
-      processGroupResult(data, "group", done, notDone);
+      processGroupResult(data, "group", done, notDone, globalThis.toasts.EditGroup);
       table.ajax.reload(null, false);
     },
     error(data, exception) {
@@ -350,7 +361,8 @@ function editGroup() {
         "error",
         "",
         "Error while " + notDone + " group with name " + oldName,
-        data.responseText
+        data.responseText,
+        globalThis.toasts.EditGroup
       );
       console.log(exception); // eslint-disable-line no-console
     },

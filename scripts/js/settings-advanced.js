@@ -36,7 +36,7 @@ function boxIcons(value) {
       ? '<i class="fas fa-redo text-orange" title="Setting requires FTL restart on change"></i>'
       : "") +
     (value.flags.env_var
-      ? '<i class="fas fa-lock text-orange" title="Settings overwritten by an environmental variable are read-only"></i>'
+      ? '<i class="fas fa-lock text-orange" title="Settings overwritten by an environment variable are read-only"></i>'
       : "") +
     (value.readOnly && !value.flags.env_var
       ? '<i class="fas fa-lock text-orange" title="' + utils.escapeHtml(value.readOnly) + '"></i>'
@@ -336,8 +336,8 @@ function createDynamicConfigTabs() {
 
         // Dynamically create the settings menu
         $("#advanced-settings-menu ul").append(`
-          <li role="presentation">
-            <a href="#advanced-content-${topic.name}" class="btn btn-primary" aria-controls="advanced-content-${topic.name}" role="tab" data-bs-toggle="pill">${topic.description.replace(" settings", "")}</a>
+          <li class="nav-item flex-sm-fill text-sm-center" role="presentation">
+            <a href="#advanced-content-${topic.name}" class="nav-link" aria-controls="advanced-content-${topic.name}" role="tab" data-bs-toggle="pill">${topic.description.replace(" settings", "")}</a>
           </li>
         `);
       }
