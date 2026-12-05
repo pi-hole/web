@@ -320,5 +320,5 @@ mg.include('scripts/lua/header_authenticated.lp','r')
     </div><!-- /.container-fluid -->
 </div><!-- /.app-content -->
 
-<script src="<?=pihole.fileversion('scripts/js/cluster.js')?>"></script>
+<script src="<?=pihole.fileversion('scripts/js/settings-cluster.js')?>"></script>
 <? mg.include('scripts/lua/footer.lp','r')?>

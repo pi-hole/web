@@ -250,7 +250,7 @@
 
                     <!-- HA cluster -->
                     <li class="nav-item">
-                        <a href="<?=webhome?>cluster" class="nav-link<? if scriptname == 'cluster' then ?> active<? end ?>">
+                        <a href="<?=webhome?>settings/cluster" class="nav-link<? if scriptname == 'settings/cluster' then ?> active<? end ?>">
                             <i class="nav-icon fa fa-fw fa-diagram-project"></i> <p>HA cluster</p>
                         </a>
                     </li>
