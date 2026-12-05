@@ -2210,3 +2210,19 @@ border-top=1px + padding-top=6px + padding-bottom=6px + border-bottom=1px
   --bs-toast-bg: var(--bs-toast-header-bg);
   color: var(--bs-toast-header-color);
 }
+
+.footnote {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 0 0.5rem;
+}
+.footnote dd {
+  font-size: 0.9rem;
+  margin: 0;
+}
+.footnote dd code {
+  font-size: 1rem;
+  line-height: 1;
+}
