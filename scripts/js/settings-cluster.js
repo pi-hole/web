@@ -606,23 +606,18 @@ function setupJoin() {
       return;
     }
 
-    $.confirm({
+    utils.confirmDialog({
       text:
         `Join the cluster of ${utils.escapeHtml(body.url)}?<br><br>` +
         "<strong>This Pi-hole's settings, lists and password are replaced. This cannot be undone.</strong>",
       title: "Confirmation required",
-      confirm() {
+      onConfirm() {
         join(body);
-      },
-      cancel() {
-        // nothing to do
       },
       confirmButton: "Yes, join",
       cancelButton: "No, go back",
-      post: true,
       confirmButtonClass: "btn-danger",
       cancelButtonClass: "btn-secondary",
-      dialogClass: "modal-dialog",
     });
   });
 }
@@ -657,19 +652,14 @@ function leave() {
 
 function setupLeave() {
   document.querySelector("#leave-go").addEventListener("click", () => {
-    $.confirm({
+    utils.confirmDialog({
       text: "Are you sure you want to leave the cluster?",
       title: "Confirmation required",
-      confirm: leave,
-      cancel() {
-        // nothing to do
-      },
+      onConfirm: leave,
       confirmButton: "Yes, leave",
       cancelButton: "No, go back",
-      post: true,
       confirmButtonClass: "btn-danger",
       cancelButtonClass: "btn-secondary",
-      dialogClass: "modal-dialog",
     });
   });
 }
