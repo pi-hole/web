@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global moment:false, apiFailure: false, updateFtlInfo: false, NProgress:false, WaitMe:false, TomSelect: false */
+/* global moment:false, apiFailure: false, updateFtlInfo: false, NProgress:false, WaitMe:false, TomSelect: false, bootstrap: false */
 
 "use strict";
 
@@ -857,6 +857,54 @@ function toggleBoxCollapse(card, expand = true) {
   card.classList.toggle("collapsed-card", !expand);
 }
 
+// Ask before a destructive action; onConfirm runs only on the confirm button.
+// The text is HTML, so it must not contain unescaped API data
+function confirmDialog({
+  title,
+  text,
+  confirmButton,
+  cancelButton,
+  confirmButtonClass,
+  cancelButtonClass,
+  onConfirm,
+}) {
+  if (document.querySelector(".confirmation-modal") !== null) {
+    return;
+  }
+
+  const modal = document.createElement("div");
+  modal.className = "confirmation-modal modal fade";
+  modal.tabIndex = -1;
+  modal.innerHTML = `<div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h4 class="modal-title"></h4>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn confirm" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn cancel" data-bs-dismiss="modal"></button>
+        </div>
+      </div>
+    </div>`;
+  modal.querySelector(".modal-title").textContent = title;
+  modal.querySelector(".modal-body").innerHTML = text;
+
+  const confirm = modal.querySelector(".confirm");
+  confirm.classList.add(confirmButtonClass);
+  confirm.textContent = confirmButton;
+  confirm.addEventListener("click", () => onConfirm());
+
+  const cancel = modal.querySelector(".cancel");
+  cancel.classList.add(cancelButtonClass);
+  cancel.textContent = cancelButton;
+
+  modal.addEventListener("hidden.bs.modal", () => modal.remove());
+  document.body.append(modal);
+  bootstrap.Modal.getOrCreateInstance(modal).show();
+}
+
 globalThis.utils = (function () {
   return {
     escapeHtml,
@@ -900,5 +948,6 @@ globalThis.utils = (function () {
     setInter,
     toggleBoxCollapse,
     base64ToString,
+    confirmDialog,
   };
 })();
