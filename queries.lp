@@ -53,74 +53,81 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                         <div class="row">
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Domain*</label>
-                                    <select id="domain_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Domain*</label>
+                                    <select id="domain_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Client (by IP)*</label>
-                                    <select id="client_ip_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Client (by IP)*</label>
+                                    <select id="client_ip_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Client (by name)*</label>
-                                    <select id="client_name_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Client (by name)*</label>
+                                    <select id="client_name_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Upstream*</label>
-                                    <select id="upstream_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Upstream*</label>
+                                    <select id="upstream_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Type</label>
-                                    <select id="type_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Type</label>
+                                    <select id="type_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Status</label>
-                                    <select id="status_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Status</label>
+                                    <select id="status_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Reply</label>
-                                    <select id="reply_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Reply</label>
+                                    <select id="reply_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>DNSSEC status</label>
-                                    <select id="dnssec_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">DNSSEC status</label>
+                                    <select id="dnssec_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                         </div>
+                        <div class="row">
+                            <div class="col">
+                                <dl class="footnote">
+                                    <dt>*</dt>
+                                    <dd>These input fields allow manual input as well.<br>Use <code>*</code> for wildcard search. An <code>_</code> can be used as a single-character wildcard. If you want to search for <code>_</code> explicitly, then you must escape it like <code>\_</code>.</dd>
+                                </dl>
+                            </div>
+                        </div>
                     </div>
                     <!-- /.card-body -->
-                    <div class="card-footer clearfix">
-                        <span class="float-start">* These input fields allow manual input as well. Use <code>*</code> for wildcard search. An <code>_</code> can be used as a single-character wildcard. If you want to search for <code>_</code> explicitly, then you must escape it like <code>\_</code></span>
-                        <span class="float-end">Click "Refresh" below to apply. With "Live update" enabled, changes are also applied automatically.</span>
+                    <div class="card-footer">
+                        <div class="float-end">Click "Refresh" below to apply. With "Live update" enabled, changes are also applied automatically.</div>
                     </div>
                     <!-- /.card -->
                 </div>
