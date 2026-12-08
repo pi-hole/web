@@ -130,8 +130,8 @@ PageTitle = "Cluster Settings"
             </div>
 
             <div class="row">
-                <div class="col-lg-8">
-                    <div class="card h-100">
+                <div class="col-lg-8 mb-4">
+                    <div class="card h-100 m-0">
                         <div class="card-header"><h3 class="card-title">Failover</h3></div>
                         <div class="card-body">
                             <div class="form-check form-switch mb-3">
@@ -157,8 +157,8 @@ PageTitle = "Cluster Settings"
                     </div>
                 </div>
 
-                <div class="col-lg-4">
-                    <div class="card border-danger h-100">
+                <div class="col-lg-4 mb-4">
+                    <div class="card border-danger h-100 m-0">
                         <div class="card-header"><h3 class="card-title">Leave the cluster</h3></div>
                         <div class="card-body d-flex flex-column">
                             <p class="text-body-secondary small">Settings and lists stay as they are</p>
