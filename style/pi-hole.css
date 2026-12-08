@@ -973,6 +973,43 @@ footer a {
   cursor: pointer; /* Pointer cursor only for clickable items */
 }
 
+/*** Cluster settings page ***/
+#cluster-topology .cluster-node {
+  cursor: pointer;
+  outline: none;
+}
+
+#cluster-topology .cluster-halo {
+  opacity: 0.12;
+  transition: opacity 0.2s;
+}
+
+#cluster-topology .cluster-node:hover .cluster-halo,
+#cluster-topology .cluster-node:focus-visible .cluster-halo {
+  opacity: 0.3;
+}
+
+#cluster-topology .cluster-node.selected .cluster-halo {
+  opacity: 0.45;
+}
+
+#cluster-topology .cluster-link-up {
+  stroke-dasharray: 3 13;
+  animation: cluster-flow 1.5s linear infinite;
+}
+
+@keyframes cluster-flow {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #cluster-topology .cluster-link-up {
+    animation: none;
+  }
+}
+
 /*** Query Log page ***/
 [data-query-view] {
   --bs-btn-color: var(--bs-body-color);

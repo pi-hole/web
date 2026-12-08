@@ -85,7 +85,12 @@ function members(cluster) {
     vipCapable: peer.vip_capable,
     // Only this node knows whether another machine shares its identity
     identityShared: peer.self ? node.identity_shared : peer.identity_shared,
+    id: peer.id,
     version: peer.version,
+    branch: peer.branch,
+    clock: peer.clock,
+    lastSeen: peer.last_seen,
+    sees: peer.sees,
     error: peer.error,
     dhcp: peer.dhcp,
     vipHeld: peer.vip.held,
@@ -104,7 +109,12 @@ function members(cluster) {
       resolving: node.resolving,
       vipCapable: node.vip_capable,
       identityShared: node.identity_shared,
+      id: node.id,
       version: node.version,
+      branch: node.branch,
+      clock: null,
+      lastSeen: null,
+      sees: null,
       error: null,
       dhcp: node.dhcp,
       vipHeld: node.vip.held,
@@ -145,12 +155,16 @@ function roleBadges(entry) {
   return badges.join(" ");
 }
 
-function nodeState(entry) {
+function nodeState(entry, ours) {
   if (!entry.reachable) {
     return "danger";
   }
 
-  return entry.resolving && !entry.identityShared ? "success" : "warning";
+  if (!entry.resolving || entry.identityShared) {
+    return "warning";
+  }
+
+  return inSync(entry, ours) ? "success" : "warning";
 }
 
 function statusLine(entry, vipAddress) {
@@ -204,6 +218,21 @@ function settingsHint(entry, ours) {
     : "";
 }
 
+// Whether anything this node knows of keeps the two apart
+function inSync(entry, ours) {
+  if (!ours || entry.sync.gravity.owed) {
+    return !entry.sync.gravity.owed;
+  }
+
+  if (entry.self) {
+    const config = entry.sync.config;
+    return !(config.wants_credentials && !config.accepts_credentials);
+  }
+
+  const differ = differences(entry, ours);
+  return differ === null || (!differ.settings && !differ.lists && !differ.passwords);
+}
+
 function syncBadges(entry, ours) {
   const config = entry.sync.config;
   const owed = entry.sync.gravity.owed;
@@ -241,37 +270,250 @@ function syncBadges(entry, ours) {
   return badges.length > 0 ? badges.join(" ") : badge("success", "in sync");
 }
 
-function nodeCard(entry, ours, vipAddress) {
+// What a says about b: first hand for this node, published for the others,
+// and nothing at all for a node that did not answer
+function linkView(a, b) {
+  if (a.self) {
+    return b.reachable;
+  }
+
+  if (!a.reachable || !Array.isArray(a.sees) || !b.url) {
+    return null;
+  }
+
+  return a.sees.includes(b.url);
+}
+
+function linkState(a, b) {
+  const both = [linkView(a, b), linkView(b, a)].filter(view => view !== null);
+  if (both.length === 0) {
+    return "unknown";
+  }
+
+  if (both.every(Boolean)) {
+    return "up";
+  }
+
+  return both.every(view => !view) ? "down" : "oneway";
+}
+
+const nodeKey = entry => entry.url ?? "self";
+let selectedNode = null;
+let lastRender = null;
+
+function renderTopology(list) {
+  const svg = document.querySelector("#cluster-topology");
+  const style = getComputedStyle(document.body);
+  const color = name => style.getPropertyValue(`--bs-${name}`).trim() || "#888";
+  const ours = list.find(entry => entry.self);
+
+  // Drawn at the size it is shown, so the text stays readable on a phone
+  const width = Math.max(svg.clientWidth, 320);
+  const cx = width / 2;
+  const rx = Math.max(cx - 90, 0);
+  const ry = Math.min(160, width * 0.3);
+  const r = 30;
+
+  // This node first, so the picture keeps its shape while members come and go
+  const ordered = list.toSorted((a, b) => (a.self ? -1 : b.self ? 1 : 0));
+  const step = (2 * Math.PI) / ordered.length;
+  const start = ordered.length === 2 ? Math.PI : -Math.PI / 2;
+  const points = ordered.map((entry, index) => {
+    const angle = start + step * index;
+    const one = ordered.length === 1;
+    return {
+      entry,
+      x: one ? cx : cx + rx * Math.cos(angle),
+      y: one ? 0 : ry * Math.sin(angle),
+    };
+  });
+
+  // Fitted around the nodes, with room for the labels below them
+  const top = Math.min(...points.map(point => point.y));
+  for (const point of points) {
+    point.y += r + 20 - top;
+  }
+
+  const height = Math.max(...points.map(point => point.y)) + r + 50;
+
+  const at = value => value.toFixed(1);
+  const links = {
+    up: { stroke: color("success"), extra: ' opacity="0.35"' },
+    oneway: { stroke: color("warning"), extra: ' stroke-dasharray="8 4"' },
+    down: { stroke: color("danger"), extra: ' stroke-dasharray="5 5" opacity="0.6"' },
+    unknown: { stroke: color("secondary-color"), extra: ' stroke-dasharray="2 5" opacity="0.4"' },
+  };
+  const parts = [];
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const link = links[linkState(points[i].entry, points[j].entry)];
+      parts.push(
+        `<line x1="${at(points[i].x)}" y1="${at(points[i].y)}" x2="${at(points[j].x)}" y2="${at(
+          points[j].y
+        )}" stroke="${link.stroke}" stroke-width="2" stroke-linecap="round"${link.extra} />`
+      );
+      // A healthy link carries traffic both ways, drawn as a slow flow
+      if (link === links.up) {
+        parts.push(parts.at(-1).replace(' opacity="0.35"', ' class="cluster-link-up"'));
+      }
+    }
+  }
+
+  // Names are as long as their owner made them, so what does not fit is cut
+  const room = ordered.length > 2 ? Math.min(150, (2 * Math.PI * rx) / ordered.length) : 220;
+  const fit = (text, size) => {
+    const max = Math.floor(room / (0.58 * size));
+    return text.length > max ? `${text.slice(0, Math.max(1, max - 3))}...` : text;
+  };
+
+  for (const point of points) {
+    const entry = point.entry;
+    const state = color(nodeState(entry, ours));
+    const selected = nodeKey(entry) === selectedNode ? " selected" : "";
+    const marks = [entry.dhcp.active ? "DHCP" : "", entry.vipHeld ? "VIP" : ""].filter(Boolean);
+    const glyph =
+      marks.length > 0
+        ? marks
+            .map(
+              (mark, index) =>
+                `<text x="${at(point.x)}" y="${at(
+                  point.y + (marks.length === 1 ? 4 : index === 0 ? -3 : 11)
+                )}" text-anchor="middle" font-size="10" font-weight="700" fill="${color("body-color")}">${mark}</text>`
+            )
+            .join("")
+        : `<circle cx="${at(point.x)}" cy="${at(point.y)}" r="5" fill="${state}" />`;
+    const under = entry.reachable
+      ? (entry.url ?? "").replace(/^https?:\/\//u, "")
+      : "not reachable";
+
+    parts.push(
+      `<g class="cluster-node${selected}" data-node="${utils.escapeHtml(nodeKey(entry))}" role="button" tabindex="0"
+          aria-label="${utils.escapeHtml(entry.name)}">
+        <circle class="cluster-halo" cx="${at(point.x)}" cy="${at(point.y)}" r="${r + 8}" fill="${state}" />
+        <circle cx="${at(point.x)}" cy="${at(point.y)}" r="${r}" fill="${color("body-bg")}"
+            stroke="${state}" stroke-width="${entry.self ? 3 : 2}" />
+        ${glyph}
+        <text x="${at(point.x)}" y="${at(point.y + r + 20)}" text-anchor="middle" font-size="14"
+            font-weight="${entry.self ? 700 : 500}" fill="${color("body-color")}">${utils.escapeHtml(
+              fit(entry.name, 14)
+            )}</text>
+        <text x="${at(point.x)}" y="${at(point.y + r + 36)}" text-anchor="middle" font-size="11"
+            fill="${color("secondary-color")}">${utils.escapeHtml(fit(under, 11))}</text>
+      </g>`
+    );
+  }
+
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("height", height);
+  // Redrawn on every poll, so keyboard focus is carried over
+  const focused = svg.contains(document.activeElement) ? document.activeElement.dataset.node : null;
+  svg.innerHTML = parts.join("\n");
+  if (focused) {
+    svg.querySelector(`[data-node="${CSS.escape(focused)}"]`)?.focus();
+  }
+}
+
+function ago(seconds) {
+  const passed = Math.max(0, Math.round(Date.now() / 1000 - seconds));
+  return passed < 120 ? `${passed} s ago` : `${Math.round(passed / 60)} min ago`;
+}
+
+function detailRows(entry) {
+  const rows = [];
+  if (entry.version) {
+    const branch = entry.branch ? ` (${utils.escapeHtml(entry.branch)})` : "";
+    rows.push(["Version", `${utils.escapeHtml(entry.version)}${branch}`]);
+  }
+
+  if (entry.clock) {
+    const offset = `${entry.clock.offset >= 0 ? "+" : ""}${entry.clock.offset.toFixed(2)} s`;
+    rows.push([
+      "Clock",
+      entry.clock.agrees ? offset : `<span class="text-warning">${offset}</span>`,
+    ]);
+  }
+
+  if (entry.lastSeen) {
+    rows.push(["Last seen", ago(entry.lastSeen)]);
+  }
+
+  if (entry.error) {
+    rows.push(["Error", `<span class="text-danger">${utils.escapeHtml(entry.error)}</span>`]);
+  }
+
+  if (entry.id) {
+    rows.push(["Identity", `<code class="small">${utils.escapeHtml(entry.id)}</code>`]);
+  }
+
+  return rows
+    .map(
+      ([label, value]) =>
+        `<dt class="col-4 col-md-2">${label}</dt><dd class="col-8 col-md-10">${value}</dd>`
+    )
+    .join("");
+}
+
+function renderDetails(list, cluster) {
+  const box = document.querySelector("#cluster-details");
+  const entry = list.find(item => nodeKey(item) === selectedNode);
+  box.hidden = !entry;
+  if (!entry) {
+    return;
+  }
+
+  const ours = list.find(item => item.self);
   const where =
     entry.address && entry.url && !entry.url.includes(entry.address)
       ? `${entry.url} (${entry.address})`
       : (entry.url ?? "");
   const sync = entry.reachable && ours ? syncBadges(entry, ours) : "";
 
-  return `
-      <div class="card border-${nodeState(entry)} h-100 m-0">
-        <div class="card-body">
-          <h3 class="mb-0">${utils.escapeHtml(entry.name)}</h3>
-          <span class="text-body-secondary small">${utils.escapeHtml(where) || "&nbsp;"}</span>
-          <div class="mt-2">${roleBadges(entry)}</div>
-          <hr class="my-2">
-          <div class="small text-body-secondary">${statusLine(entry, vipAddress)}</div>
-          <div class="mt-1">${sync}</div>
+  box.innerHTML = `
+      <div class="d-flex align-items-start">
+        <div>
+          <strong class="fs-5">${utils.escapeHtml(entry.name)}</strong><br>
+          <span class="text-body-secondary small">${utils.escapeHtml(where)}</span>
         </div>
-      </div>`;
+        <button type="button" class="btn-close ms-auto" aria-label="Close"></button>
+      </div>
+      <div class="mt-2">${roleBadges(entry)} ${sync}</div>
+      <div class="small text-body-secondary mt-1">${statusLine(entry, cluster.node.vip.address)}</div>
+      <dl class="row small mb-0 mt-3">${detailRows(entry)}</dl>`;
+  box.querySelector(".btn-close").addEventListener("click", () => selectNode(null));
 }
 
 function renderNodes(list, cluster) {
-  const ours = list.find(entry => entry.self);
-  // Widest card that still fits the number of nodes on one row
-  const width = list.length >= 4 ? "col-xl-3" : "col-lg-4";
+  lastRender = [list, cluster];
+  renderTopology(list);
+  renderDetails(list, cluster);
+}
 
-  document.querySelector("#cluster-nodes").innerHTML = list
-    .map(
-      entry =>
-        `<div class="${width} col-md-6 mb-4">${nodeCard(entry, ours, cluster.node.vip.address)}</div>`
-    )
-    .join("");
+function selectNode(key) {
+  selectedNode = selectedNode === key ? null : key;
+  if (lastRender) {
+    renderNodes(...lastRender);
+  }
+}
+
+function setupTopology() {
+  const svg = document.querySelector("#cluster-topology");
+  const pick = event => {
+    const node = event.target.closest("[data-node]");
+    if (node) {
+      selectNode(node.dataset.node);
+    }
+  };
+
+  svg.addEventListener("click", pick);
+  svg.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") {
+      return;
+    }
+
+    event.preventDefault();
+    pick(event);
+  });
+  addEventListener("resize", () => lastRender && renderTopology(lastRender[0]));
 }
 
 function vipWarning(settings, list, cluster) {
@@ -711,6 +953,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupJoin();
   setupLeave();
   setupControls();
+  setupTopology();
   refresh();
   refreshTimer = setInterval(refresh, 5000);
   addEventListener("beforeunload", () => clearInterval(refreshTimer));

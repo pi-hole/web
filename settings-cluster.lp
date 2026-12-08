@@ -104,7 +104,17 @@ PageTitle = "Cluster Settings"
                 </div>
             </div>
 
-            <div class="row" id="cluster-nodes"></div>
+            <div class="row">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-body">
+                            <svg id="cluster-topology" class="w-100" role="group" aria-label="Cluster"></svg>
+                            <p class="text-body-secondary small text-center mb-0">Select a Pi-hole for details</p>
+                            <div id="cluster-details" class="border-top mt-3 pt-3" hidden></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <div class="row">
                 <div class="col-12">
