@@ -249,7 +249,7 @@ function nodeCard(entry, ours, vipAddress) {
   const sync = entry.reachable && ours ? syncBadges(entry, ours) : "";
 
   return `
-      <div class="card border-${nodeState(entry)}">
+      <div class="card border-${nodeState(entry)} h-100 m-0">
         <div class="card-body">
           <h3 class="mb-0">${utils.escapeHtml(entry.name)}</h3>
           <span class="text-body-secondary small">${utils.escapeHtml(where) || "&nbsp;"}</span>
@@ -264,10 +264,13 @@ function nodeCard(entry, ours, vipAddress) {
 function renderNodes(list, cluster) {
   const ours = list.find(entry => entry.self);
   // Widest card that still fits the number of nodes on one row
-  const width = list.length >= 4 ? "col-xl-3 col-md-6" : "col-lg-4 col-md-6";
+  const width = list.length >= 4 ? "col-xl-3" : "col-lg-4";
 
   document.querySelector("#cluster-nodes").innerHTML = list
-    .map(entry => `<div class="${width}">${nodeCard(entry, ours, cluster.node.vip.address)}</div>`)
+    .map(
+      entry =>
+        `<div class="${width} col-md-6 mb-4">${nodeCard(entry, ours, cluster.node.vip.address)}</div>`
+    )
     .join("");
 }
 

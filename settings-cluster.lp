@@ -28,7 +28,7 @@ PageTitle = "Cluster Settings"
                 <div class="card">
                     <div class="card-header">
                         <h3 class="card-title">Join a cluster</h3>
-                        <div class="card-tools">
+                        <div class="card-header-options">
                             <button type="button" class="btn btn-sm btn-secondary" id="join-scan">
                                 <i class="fa-solid fa-magnifying-glass"></i> Scan the network
                             </button>
@@ -83,7 +83,7 @@ PageTitle = "Cluster Settings"
                         <div class="input-group" style="max-width:30rem">
                             <input type="text" class="form-control" id="create-self"
                                     placeholder="https://192.168.0.5">
-                            <button class="btn btn-warning" type="button" id="create-go">
+                            <button class="btn btn-primary" type="button" id="create-go">
                                 Create cluster
                             </button>
                         </div>
