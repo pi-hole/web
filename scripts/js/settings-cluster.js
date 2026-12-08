@@ -270,6 +270,19 @@ function syncBadges(entry, ours) {
   return badges.length > 0 ? badges.join(" ") : badge("success", "in sync");
 }
 
+// What the colors and chips say, for screen readers
+function spokenState(entry, ours) {
+  const state = { success: "working", warning: "needs attention", danger: "not reachable" };
+  return [
+    entry.name,
+    state[nodeState(entry, ours)],
+    entry.dhcp.active ? "serves DHCP" : "",
+    entry.vipHeld ? "holds the virtual IP" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 // What a says about b: first hand for this node, published for the others,
 // and nothing at all for a node that did not answer
 function linkView(a, b) {
@@ -398,7 +411,7 @@ function renderTopology(list) {
 
     parts.push(
       `<g class="cluster-node${selected}" data-node="${utils.escapeHtml(nodeKey(entry))}" role="button" tabindex="0"
-          aria-label="${utils.escapeHtml(entry.name)}">
+          aria-label="${utils.escapeHtml(spokenState(entry, ours))}" aria-pressed="${selected !== ""}">
         <circle class="cluster-halo" cx="${at(point.x)}" cy="${at(point.y)}" r="${r + 8}" fill="${state}" />
         ${
           entry.reachable
