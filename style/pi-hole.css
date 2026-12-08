@@ -993,20 +993,66 @@ footer a {
   opacity: 0.45;
 }
 
-#cluster-topology .cluster-link-up {
-  stroke-dasharray: 3 13;
-  animation: cluster-flow 1.5s linear infinite;
+#cluster-topology {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--bs-body-color) 18%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+  border-radius: 0.5rem;
+}
+
+#cluster-topology .cluster-icon {
+  font-family: "Font Awesome 7 Free";
+  font-size: 20px;
+  font-weight: 900;
+}
+
+#cluster-topology .cluster-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cluster-ping 3s ease-out infinite;
+}
+
+#cluster-topology .cluster-packets {
+  stroke-dasharray: 0 24;
+  stroke-width: 4;
+  filter: url(#cluster-glow);
+  animation: cluster-flow 1.8s linear infinite;
+}
+
+#cluster-topology .cluster-packets.back {
+  stroke-dashoffset: 12;
+  animation-direction: reverse;
+  opacity: 0.6;
 }
 
 @keyframes cluster-flow {
   to {
-    stroke-dashoffset: -16;
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes cluster-ping {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.7);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #cluster-topology .cluster-link-up {
+  #cluster-topology .cluster-packets,
+  #cluster-topology .cluster-ping {
     animation: none;
+  }
+
+  #cluster-topology .cluster-ping {
+    display: none;
   }
 }
 

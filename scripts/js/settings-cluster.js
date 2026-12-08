@@ -334,7 +334,7 @@ function renderTopology(list) {
     point.y += r + 20 - top;
   }
 
-  const height = Math.max(...points.map(point => point.y)) + r + 50;
+  const height = Math.max(...points.map(point => point.y)) + r + 56;
 
   const at = value => value.toFixed(1);
   const links = {
@@ -343,7 +343,12 @@ function renderTopology(list) {
     down: { stroke: color("danger"), extra: ' stroke-dasharray="5 5" opacity="0.6"' },
     unknown: { stroke: color("secondary-color"), extra: ' stroke-dasharray="2 5" opacity="0.4"' },
   };
-  const parts = [];
+  const parts = [
+    `<defs><filter id="cluster-glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.5" result="blur" />
+      <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter></defs>`,
+  ];
   for (let i = 0; i < points.length; i++) {
     for (let j = i + 1; j < points.length; j++) {
       const link = links[linkState(points[i].entry, points[j].entry)];
@@ -352,9 +357,13 @@ function renderTopology(list) {
           points[j].y
         )}" stroke="${link.stroke}" stroke-width="2" stroke-linecap="round"${link.extra} />`
       );
-      // A healthy link carries traffic both ways, drawn as a slow flow
+      // A healthy link carries traffic both ways, drawn as packets in each direction
       if (link === links.up) {
-        parts.push(parts.at(-1).replace(' opacity="0.35"', ' class="cluster-link-up"'));
+        const line = parts.at(-1).replace(' opacity="0.35"', "");
+        parts.push(
+          line.replace("<line", '<line class="cluster-packets"'),
+          line.replace("<line", '<line class="cluster-packets back"')
+        );
       }
     }
   }
@@ -370,18 +379,19 @@ function renderTopology(list) {
     const entry = point.entry;
     const state = color(nodeState(entry, ours));
     const selected = nodeKey(entry) === selectedNode ? " selected" : "";
-    const marks = [entry.dhcp.active ? "DHCP" : "", entry.vipHeld ? "VIP" : ""].filter(Boolean);
-    const glyph =
-      marks.length > 0
-        ? marks
-            .map(
-              (mark, index) =>
-                `<text x="${at(point.x)}" y="${at(
-                  point.y + (marks.length === 1 ? 4 : index === 0 ? -3 : 11)
-                )}" text-anchor="middle" font-size="10" font-weight="700" fill="${color("body-color")}">${mark}</text>`
-            )
-            .join("")
-        : `<circle cx="${at(point.x)}" cy="${at(point.y)}" r="5" fill="${state}" />`;
+    const marks = [
+      entry.dhcp.active ? { text: "DHCP", fill: color("secondary") } : null,
+      entry.vipHeld ? { text: "VIP", fill: color("info") } : null,
+    ].filter(Boolean);
+    const chips = marks
+      .map((mark, index) => {
+        const x = point.x + (index - (marks.length - 1) / 2) * 38;
+        return `<rect x="${at(x - 17)}" y="${at(point.y + r - 7)}" width="34" height="14" rx="7"
+            fill="${mark.fill}" />
+          <text x="${at(x)}" y="${at(point.y + r)}" text-anchor="middle" dominant-baseline="central"
+            font-size="9" font-weight="700" fill="#fff">${mark.text}</text>`;
+      })
+      .join("");
     const under = entry.reachable
       ? (entry.url ?? "").replace(/^https?:\/\//u, "")
       : "not reachable";
@@ -390,14 +400,22 @@ function renderTopology(list) {
       `<g class="cluster-node${selected}" data-node="${utils.escapeHtml(nodeKey(entry))}" role="button" tabindex="0"
           aria-label="${utils.escapeHtml(entry.name)}">
         <circle class="cluster-halo" cx="${at(point.x)}" cy="${at(point.y)}" r="${r + 8}" fill="${state}" />
+        ${
+          entry.reachable
+            ? `<circle class="cluster-ping" cx="${at(point.x)}" cy="${at(point.y)}" r="${r}"
+            fill="none" stroke="${state}" />`
+            : ""
+        }
         <circle cx="${at(point.x)}" cy="${at(point.y)}" r="${r}" fill="${color("body-bg")}"
-            stroke="${state}" stroke-width="${entry.self ? 3 : 2}" />
-        ${glyph}
-        <text x="${at(point.x)}" y="${at(point.y + r + 20)}" text-anchor="middle" font-size="14"
+            stroke="${state}" stroke-width="${entry.self ? 3 : 2}" filter="url(#cluster-glow)" />
+        <text class="cluster-icon" x="${at(point.x)}" y="${at(point.y - 2)}" text-anchor="middle"
+            dominant-baseline="central" fill="${state}">&#xf233;</text>
+        ${chips}
+        <text x="${at(point.x)}" y="${at(point.y + r + 26)}" text-anchor="middle" font-size="14"
             font-weight="${entry.self ? 700 : 500}" fill="${color("body-color")}">${utils.escapeHtml(
               fit(entry.name, 14)
             )}</text>
-        <text x="${at(point.x)}" y="${at(point.y + r + 36)}" text-anchor="middle" font-size="11"
+        <text class="font-monospace" x="${at(point.x)}" y="${at(point.y + r + 42)}" text-anchor="middle" font-size="11"
             fill="${color("secondary-color")}">${utils.escapeHtml(fit(under, 11))}</text>
       </g>`
     );
