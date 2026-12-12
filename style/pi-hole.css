@@ -654,8 +654,34 @@ footer a {
 .btn-outline-info,
 .btn-outline-warning,
 .btn-outline-danger {
-  --button-hover-bg: var(--button-bg);
+  --bs-btn-color: var(--button-bg);
+  --bs-btn-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
   --bs-btn-bg: transparent;
+}
+
+/* Adjust text contrast - outline buttons - Light theme */
+[data-bs-theme="light"] .btn-outline-info,
+[data-bs-theme="light"] .btn-outline-warning {
+  --bs-btn-color: color-mix(in oklab, var(--button-bg) 70%, var(--bs-body-color));
+}
+
+/* Adjust text contrast - outline buttons - Dark theme */
+[data-bs-theme="dark"] .btn-outline-primary,
+[data-bs-theme="dark"] .btn-outline-secondary,
+[data-bs-theme="dark"] .btn-outline-success,
+[data-bs-theme="dark"] .btn-outline-info,
+[data-bs-theme="dark"] .btn-outline-warning,
+[data-bs-theme="dark"] .btn-outline-danger {
+  --bs-btn-color: color-mix(in oklab, var(--button-bg) 62%, var(--bs-body-color));
+  --bs-btn-hover-color: #fff;
+}
+
+.high-contrast-dark .btn-outline-warning,
+.high-contrast-dark .btn-outline-info,
+.lcars [class*="btn-outline-"] {
+  --bs-btn-color: var(--button-bg);
+  --bs-btn-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
+  --bs-btn-hover-color: #000;
 }
 
 .btn-link {
@@ -971,11 +997,6 @@ footer a {
 
 .chart-legend li a.legend-label-text.clickable {
   cursor: pointer; /* Pointer cursor only for clickable items */
-}
-
-/*** Query Log page ***/
-[data-query-view] {
-  --bs-btn-color: var(--bs-body-color);
 }
 
 /* Allow and Deny buttons */
@@ -1414,18 +1435,27 @@ tfoot.add-new-item > tr > th {
   padding: 2px 5px;
 }
 
-/* TODO: maybe we should use the "Responsive" datatables plugin to automatically handle too many columns */
-/* Optimize Queries-Table for small screens */
-/* Time column */
-#all-queries td:nth-of-type(1),
-/* Reply time column */
-#all-queries td:nth-of-type(6) {
-  white-space: nowrap;
+/* Optimize Query Log table for small screens */
+/* Status icon column width */
+#all-queries col[data-dt-column="1"] {
+  width: 1% !important;
+  max-width: 34px;
+}
+/* Action button column width */
+#all-queries col:last-of-type {
+  width: 1% !important;
+  max-width: 82px;
+}
+/* Child row (details row) */
+#all-queries .details-row > div > div {
+  white-space: normal;
+}
+td.details-row {
+  box-shadow: none !important;
 }
 
 /* Domain column */
 #all-queries td:nth-of-type(4) {
-  min-width: 200px;
   word-break: break-all;
   white-space: pre-wrap;
 }
@@ -1581,6 +1611,17 @@ tfoot.add-new-item > tr > th {
 }
 .card-header-options .form-check-input {
   margin-top: 0.3rem;
+}
+
+@media screen and (max-width: 360px) {
+  .page-options .btn-group {
+    flex-wrap: wrap;
+  }
+  .page-options .btn-group .btn {
+    width: 100%;
+    margin-bottom: 0.2rem;
+    border-radius: var(--bs-border-radius-sm) !important;
+  }
 }
 
 /*** Group Management - Lists ***/
@@ -2198,4 +2239,20 @@ border-top=1px + padding-top=6px + padding-bottom=6px + border-bottom=1px
 .toast {
   --bs-toast-bg: var(--bs-toast-header-bg);
   color: var(--bs-toast-header-color);
+}
+
+.footnote {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 0 0.5rem;
+}
+.footnote dd {
+  font-size: 0.9rem;
+  margin: 0;
+}
+.footnote dd code {
+  font-size: 1rem;
+  line-height: 1;
 }
