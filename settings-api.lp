@@ -74,7 +74,7 @@ PageTitle = "Web Interface - API Settings"
                             </div>
                             <div class="col-lg-12 pt-3">
                                 <button type="button" id="button-enable-totp" class="btn btn-success d-none" data-bs-toggle="modal" data-bs-target="#modal-totp">Enable 2FA</button>
-                                <button type="button" id="button-disable-totp" class="btn btn-danger d-none" data-bs-toggle="modal" data-bs-target="#modal-totp-disable">Disable 2FA</button>
+                                <button type="button" id="button-disable-totp" class="btn btn-danger d-none">Disable 2FA</button>
                                 <button type="button" id="button-apppw" class="btn btn-secondary float-end" data-bs-toggle="modal" data-bs-target="#modal-apppw">Configure app password</button>
                             </div>
                         </div>
@@ -229,7 +229,6 @@ PageTitle = "Web Interface - API Settings"
 </div><!-- /.app-content -->
 
 <script src="<?=pihole.fileversion('vendor/bootstrap5-toggle/bootstrap5-toggle.jquery.min.js')?>"></script>
-<script src="<?=pihole.fileversion('vendor/jquery-confirm/jquery.confirm.min.js')?>"></script>
 <script src="<?=pihole.fileversion('vendor/qrious/qrious.min.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/settings-api.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/settings.js')?>"></script>
