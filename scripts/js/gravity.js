@@ -30,7 +30,15 @@ function eventsource() {
     method: "POST",
     headers: { "X-CSRF-TOKEN": csrfToken },
   })
-    .then(response => (response.ok ? response : apiFailure(response)))
+    .then(response => {
+      if (response.ok) {
+        return response;
+      }
+
+      // An error arrives before any output, so the page reports it itself
+      apiFailure(response);
+      throw new Error(response.status === 409 ? "Gravity is already running" : response.statusText);
+    })
     // Retrieve the response as ReadableStream
     .then(response =>
       handleResponseStream({
@@ -41,7 +49,11 @@ function eventsource() {
         alertSuccess: $alertSuccess,
       })
     )
-    .catch(error => console.error(error)); // eslint-disable-line no-console
+    .catch(error => {
+      $alertInfo.addClass("d-none");
+      utils.showAlert("error", "", "Gravity could not be started", error.message);
+      gravityBtn.removeAttribute("disabled");
+    });
 }
 
 function handleResponseStream({ response, outputElement, alertInfo, gravityBtn, alertSuccess }) {
