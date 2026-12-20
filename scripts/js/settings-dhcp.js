@@ -38,7 +38,7 @@ function renderHostnameCLID(data, type) {
       return "<em>---</em>";
     }
 
-    return data;
+    return utils.escapeHtml(data);
   }
 
   // Sorting content
