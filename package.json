@@ -28,7 +28,7 @@
     "@fortawesome/fontawesome-free": "7.3.1",
     "admin-lte": "4.1.0",
     "animate.css": "4.1.1",
-    "bootstrap": "5.3.8",
+    "bootstrap": "5.3.9",
     "bootstrap5-toggle": "5.4.1",
     "bstreeview": "1.2.0",
     "chart.js": "4.5.1",
@@ -55,10 +55,10 @@
   },
   "devDependencies": {
     "autoprefixer": "^10.5.5",
-    "eslint": "^10.10.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-compat": "^7.0.2",
     "globals": "^17.12.0",
-    "postcss": "^8.5.28",
+    "postcss": "^8.5.35",
     "postcss-cli": "^12.0.0",
     "prettier": "^3.9.5",
     "xo": "^4.0.0"
