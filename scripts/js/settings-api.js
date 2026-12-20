@@ -354,19 +354,14 @@ $("#apppw_submit").on("click", () => {
   }
 
   // Else: Show confirm dialog
-  $.confirm({
+  utils.confirmDialog({
     text: "Are you sure you want to replace your previous app password? You will need to re-login to continue using the web interface.",
     title: "Confirmation required",
-    confirm: setAppPassword,
-    cancel() {
-      // nothing to do
-    },
+    onConfirm: setAppPassword,
     confirmButton: "Yes, replace password",
     cancelButton: "No, go back",
-    post: true,
     confirmButtonClass: "btn-danger",
     cancelButtonClass: "btn-success",
-    dialogClass: "modal-dialog",
   });
 });
 
@@ -461,22 +456,19 @@ $("#totp_submit").on("click", () => {
   setTOTPSecret(TOTPdata.secret);
 });
 
-$("#button-disable-totp").confirm({
-  text: "Are you sure you want to disable 2FA authentication on your Pi-hole?",
-  title: "Confirmation required",
-  confirm() {
-    // Disable TOTP
-    setTOTPSecret("");
-  },
-  cancel() {
-    // nothing to do
-  },
-  confirmButton: "Yes, disable 2FA",
-  cancelButton: "No, keep 2FA enabled",
-  post: true,
-  confirmButtonClass: "btn-danger",
-  cancelButtonClass: "btn-success",
-  dialogClass: "modal-dialog",
+$("#button-disable-totp").on("click", () => {
+  utils.confirmDialog({
+    text: "Are you sure you want to disable 2FA authentication on your Pi-hole?",
+    title: "Confirmation required",
+    onConfirm() {
+      // Disable TOTP
+      setTOTPSecret("");
+    },
+    confirmButton: "Yes, disable 2FA",
+    cancelButton: "No, keep 2FA enabled",
+    confirmButtonClass: "btn-danger",
+    cancelButtonClass: "btn-success",
+  });
 });
 
 $(() => {
