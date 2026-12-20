@@ -53,74 +53,81 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                         <div class="row">
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Domain*</label>
-                                    <select id="domain_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Domain*</label>
+                                    <select id="domain_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Client (by IP)*</label>
-                                    <select id="client_ip_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Client (by IP)*</label>
+                                    <select id="client_ip_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Client (by name)*</label>
-                                    <select id="client_name_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Client (by name)*</label>
+                                    <select id="client_name_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Upstream*</label>
-                                    <select id="upstream_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Upstream*</label>
+                                    <select id="upstream_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Type</label>
-                                    <select id="type_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Type</label>
+                                    <select id="type_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Status</label>
-                                    <select id="status_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Status</label>
+                                    <select id="status_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>Reply</label>
-                                    <select id="reply_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">Reply</label>
+                                    <select id="reply_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="col-lg-3 col-md-4 col-sm-6">
                                 <div class="mb-3">
-                                    <label>DNSSEC status</label>
-                                    <select id="dnssec_filter" class="form-select" placeholder="">
+                                    <label class="fw-semibold">DNSSEC status</label>
+                                    <select id="dnssec_filter" class="form-select form-select-sm" placeholder="">
                                         <option disabled selected>Loading...</option>
                                     </select>
                                 </div>
                             </div>
                         </div>
+                        <div class="row">
+                            <div class="col">
+                                <dl class="footnote">
+                                    <dt>*</dt>
+                                    <dd>These input fields allow manual input as well.<br>Use <code>*</code> for wildcard search. An <code>_</code> can be used as a single-character wildcard. If you want to search for <code>_</code> explicitly, then you must escape it like <code>\_</code>.</dd>
+                                </dl>
+                            </div>
+                        </div>
                     </div>
                     <!-- /.card-body -->
-                    <div class="card-footer clearfix">
-                        <span class="float-start">* These input fields allow manual input as well. Use <code>*</code> for wildcard search. An <code>_</code> can be used as a single-character wildcard. If you want to search for <code>_</code> explicitly, then you must escape it like <code>\_</code></span>
-                        <span class="float-end">Click "Refresh" below to apply. With "Live update" enabled, changes are also applied automatically.</span>
+                    <div class="card-footer">
+                        <div class="float-end">Click "Refresh" below to apply. With "Live update" enabled, changes are also applied automatically.</div>
                     </div>
                     <!-- /.card -->
                 </div>
@@ -131,37 +138,44 @@ mg.include('scripts/lua/header_authenticated.lp','r')
 
         <div class="row">
             <div class="col-md-12">
+                <div class="card border-top flex-wrap flex-row gap-4 p-2 page-options">
+                    <div class="d-flex flex-wrap column-gap-3 row-gap-2 flex-grow-1">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Query Log view">
+                            <button type="button" class="btn btn-outline-primary" data-query-view="" aria-pressed="false">All queries</button>
+                            <button type="button" class="btn btn-outline-primary" data-query-view="blocklist" aria-pressed="false">Blocked only</button>
+                            <button type="button" class="btn btn-outline-primary" data-query-view="permitted" aria-pressed="false">Allowed only</button>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-1" title="Select which view should be shown by default when you load this page">
+                            <label for="default-query-view" class="mb-0 text-nowrap"><small>Default view</small></label>
+                            <select id="default-query-view" class="form-select form-select-sm w-auto">
+                                <option value="">All queries</option>
+                                <option value="blocklist">Blocked only</option>
+                                <option value="permitted">Allowed only</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-grow-1 flex-wrap align-items-center justify-content-end column-gap-3 row-gap-2">
+                        <div class="form-check"><input class="form-check-input" type="checkbox" id="live"><label class="form-check-label m-0" for="live">Live update</label></div>
+                        <button type="button" id="refresh" class="btn btn-sm btn-primary btn-flat">Refresh</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-12">
                 <div class="card" id="recent-queries">
                     <div class="card-header">
                         <h3 class="card-title">Recent Queries</h3>
-                        <div class="card-header-options">
-                            <div class="form-check"><input class="form-check-input" type="checkbox" id="live"><label class="form-check-label m-0" for="live">Live update</label></div>
-                            <button type="button" id="refresh" class="btn btn-sm btn-info btn-flat">Refresh</button>
-                        </div>
                     </div>
                     <!-- /.card-header -->
                     <div class="card-body">
-                        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Query Log view">
-                                <button type="button" class="btn btn-outline-secondary" data-query-view="" aria-pressed="false">All queries</button>
-                                <button type="button" class="btn btn-outline-secondary" data-query-view="blocklist" aria-pressed="false">Blocked only</button>
-                                <button type="button" class="btn btn-outline-secondary" data-query-view="permitted" aria-pressed="false">Allowed only</button>
-                            </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <label for="default-query-view" class="mb-0 text-nowrap">Default view</label>
-                                <select id="default-query-view" class="form-select form-select-sm w-auto">
-                                    <option value="">All queries</option>
-                                    <option value="blocklist">Blocked only</option>
-                                    <option value="permitted">Allowed only</option>
-                                </select>
-                            </div>
-                        </div>
                         <p>Click on a query log item to obtain additional information for this query.</p>
-                        <table id="all-queries" class="table table-striped table-bordered" width="100%">
+                        <table id="all-queries" class="table table-striped table-bordered dt-responsive nowrap w-100">
                             <thead>
                                 <tr>
                                     <th>Time</th>
-                                    <th></th>
+                                    <th title="Status"></th>
                                     <th>Type</th>
                                     <th>Domain</th>
                                     <th>Client</th>
@@ -172,7 +186,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                             <tfoot>
                                 <tr>
                                     <th>Time</th>
-                                    <th></th>
+                                    <th title="Status"></th>
                                     <th>Type</th>
                                     <th>Domain</th>
                                     <th>Client</th>
