@@ -5,15 +5,31 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, setConfigValues: false, apiFailure: false */
+/* global utils:false, setConfigValues: false, apiFailure: false, bootstrap: false */
 
 "use strict";
 
 let dhcpLeaesTable = null;
-const toasts = {};
+let staticDHCPTable = null;
+globalThis.toasts ??= {};
 
 // DHCP leases tooltips
-$("body").tooltip({ selector: '[data-toggle="tooltip"]', container: "body" });
+// Bootstrap 5 has no jQuery-plugin tooltip delegation, so lazily instantiate
+// tooltips the first time a matching element is hovered/focused - this covers
+// tooltip-triggering elements added dynamically (e.g. DHCP lease row buttons).
+for (const evt of ["mouseenter", "focus"]) {
+  document.body.addEventListener(
+    evt,
+    e => {
+      const el = e.target.closest ? e.target.closest('[data-bs-toggle="tooltip"]') : null;
+      if (el && !bootstrap.Tooltip.getInstance(el)) {
+        // eslint-disable-next-line no-new
+        new bootstrap.Tooltip(el, { container: "body" });
+      }
+    },
+    { capture: true }
+  );
+}
 
 function renderHostnameCLID(data, type) {
   // Display and search content
@@ -66,9 +82,6 @@ $(() => {
       // Hide buttons if all messages were deleted
       const hasRows = this.api().rows({ filter: "applied" }).data().length > 0;
       $(".datatable-bt").css("visibility", hasRows ? "visible" : "hidden");
-
-      // Remove visible dropdown to prevent orphaning
-      $("body > .bootstrap-select.dropdown").remove();
     },
     rowCallback(row, data) {
       $(row).attr("data-id", data.ip);
@@ -79,12 +92,12 @@ $(() => {
         .attr("id", "deleteLease_" + data.ip)
         .attr("data-del-ip", data.ip)
         .attr("title", "Delete lease")
-        .attr("data-toggle", "tooltip");
+        .attr("data-bs-toggle", "tooltip");
       const $copyBtn = $(
         '<button type="button" class="btn btn-secondary btn-xs copy-to-static"><span class="fa fa-fw fa-copy"></span></button>'
       )
         .attr("title", "Copy to static leases")
-        .attr("data-toggle", "tooltip")
+        .attr("data-bs-toggle", "tooltip")
         .data("hwaddr", data.hwaddr || "")
         .data("ip", data.ip || "")
         .data("hostname", data.name || "");
@@ -172,7 +185,7 @@ function deleteLease() {
 
 function delLease(ip) {
   utils.disableAll();
-  toasts[ip] = utils.showAlert("info", "", "Deleting lease...", ip, null);
+  globalThis.toasts["delLease" + ip] = utils.showAlert("info", "", "Deleting lease...", ip, null);
 
   $.ajax({
     url: document.body.dataset.apiurl + "/dhcp/leases/" + encodeURIComponent(ip),
@@ -186,7 +199,7 @@ function delLease(ip) {
           "far fa-trash-alt",
           "Successfully deleted lease",
           ip,
-          toasts[ip]
+          globalThis.toasts["delLease" + ip]
         );
         dhcpLeaesTable.ajax.reload(null, false);
       } else {
@@ -195,7 +208,7 @@ function delLease(ip) {
           "",
           "Error while deleting lease: " + ip,
           response.lease,
-          toasts[ip]
+          globalThis.toasts["delLease" + ip]
         );
       }
 
@@ -210,7 +223,7 @@ function delLease(ip) {
         "",
         "Error while deleting lease: " + ip,
         jqXHR.responseText,
-        toasts[ip]
+        globalThis.toasts["delLease" + ip]
       );
       console.log(exception); // eslint-disable-line no-console
     });
@@ -240,21 +253,26 @@ function parseStaticDHCPLine(line) {
   // Returns null if advanced/invalid, or {hwaddr, ipaddr, hostname}
 
   // If the line is empty, return an object with empty fields
-  if (!line.trim())
+  if (!line.trim()) {
     return {
       hwaddr: "",
       ipaddr: "",
       hostname: "",
     };
+  }
 
   // Advanced if line contains id:, set:, tag, or "*":
-  if (/id:|set:|tag:|\*/u.test(line)) return "advanced";
+  if (/id:|set:|tag:|\*/u.test(line)) {
+    return "advanced";
+  }
 
   // Split the line by commas and trim whitespace
   const parts = line.split(",").map(s => s.trim());
 
   // Advanced if there are more than 3 parts
-  if (parts.length > 3) return "advanced";
+  if (parts.length > 3) {
+    return "advanced";
+  }
 
   let hwaddr = "";
   let ipaddr = "";
@@ -262,31 +280,41 @@ function parseStaticDHCPLine(line) {
 
   for (const part of parts) {
     // Advanced if the part is "infinite", "ignore" or a lease time value
-    if (/^(infinite|ignore|\d+(w|W|d|D|h|H|m|M|s|S))$/u.test(part)) return "advanced";
+    if (/^(?:infinite|ignore|\d+[DHMSWdhmsw])$/u.test(part)) {
+      return "advanced";
+    }
 
     if (part.includes(":")) {
       if (part.startsWith("[") && part.endsWith("]")) {
         // Advanced if more than one IP was found
-        if (ipaddr) return "advanced";
+        if (ipaddr) {
+          return "advanced";
+        }
 
         // Potentially an IPv6 (we allow invalid values here. The table will highlight them)
         ipaddr = part;
       } else {
         // Advanced if more than one MAC Address was found
-        if (hwaddr) return "advanced";
+        if (hwaddr) {
+          return "advanced";
+        }
 
         // Potentially a MAC Address (we allow invalid values here. The table will highlight them)
         hwaddr = part;
       }
     } else if (/^[.0-9]+$/u.test(part)) {
       // Advanced if more than one IP was found
-      if (ipaddr) return "advanced";
+      if (ipaddr) {
+        return "advanced";
+      }
 
       // Potentially an IPv4 (we allow invalid values here. The table will highlight them)
       ipaddr = part;
     } else {
       // Advanced if more than one hostname was found
-      if (hostname) return "advanced";
+      if (hostname) {
+        return "advanced";
+      }
 
       // Potentially a hostname (we allow invalid values here. The table will highlight them)
       hostname = part;
@@ -302,7 +330,7 @@ function parseStaticDHCPLine(line) {
 
 // Save button for each row updates only that line in the textarea
 $(document).on("click", ".save-static-row", function () {
-  const rowIdx = Number.parseInt($(this).data("row"), 10);
+  const rowIdx = Math.trunc($(this).data("row"));
   const row = $(`tr[data-row="${rowIdx}"]`);
   const hwaddr = row.find(".static-hwaddr").text().trim();
   const ipaddr = row.find(".static-ipaddr").text().trim();
@@ -311,13 +339,14 @@ $(document).on("click", ".save-static-row", function () {
   // Validate MAC and IP before saving
   const macValid = !hwaddr || utils.validateMAC(hwaddr);
   const ipValid = !ipaddr || utils.validateIPv4(ipaddr) || utils.validateIPv6Brackets(ipaddr);
-  const nameValid = !hostname || utils.validateHostnameDHCP(hostname);
+  const nameValid = !hostname || utils.validateHostname(hostname);
   if (!macValid || !ipValid || !nameValid) {
     utils.showAlert(
       "error",
       "fa-times",
       "Cannot save: Invalid value found on the table",
-      "Please correct the highlighted fields before saving."
+      "Please correct the highlighted fields before saving.",
+      null
     );
     return;
   }
@@ -332,8 +361,11 @@ $(document).on("click", ".save-static-row", function () {
   row.attr("data-original-line", lines[rowIdx]);
 
   // Hide the tooltips and remove Save and Cancel buttons
-  $(this).siblings(".cancel-static-row").tooltip("hide").remove();
-  $(this).tooltip("hide").remove();
+  const $cancelBtn = $(this).siblings(".cancel-static-row");
+  bootstrap.Tooltip.getInstance($cancelBtn[0])?.dispose();
+  $cancelBtn.remove();
+  bootstrap.Tooltip.getInstance(this)?.dispose();
+  $(this).remove();
   // then remove highlight colors from all cells on this row
   $("td", row).blur();
 
@@ -343,12 +375,13 @@ $(document).on("click", ".save-static-row", function () {
     $("#StaticDHCPTable button").prop("disabled", false);
     // and re-enable the textarea
     $("#dhcp-hosts").prop("disabled", false);
+    staticDHCPTable.rows().invalidate("dom").draw(false);
   }
 });
 
 // Cancel button: restores the original line value when editing a row
 $(document).on("click", ".cancel-static-row", function () {
-  const rowIdx = Number.parseInt($(this).data("row"), 10);
+  const rowIdx = Math.trunc($(this).data("row"));
   const row = $(`tr[data-row="${rowIdx}"]`);
 
   // Get the original values
@@ -370,8 +403,11 @@ $(document).on("click", ".cancel-static-row", function () {
   row.find(".static-hwaddr, .static-ipaddr, .static-hostname").blur();
 
   // Then hide the tooltip and remove Save and Cancel buttons
-  $(this).siblings(".save-static-row").tooltip("hide").remove();
-  $(this).tooltip("hide").remove();
+  const $saveBtn = $(this).siblings(".save-static-row");
+  bootstrap.Tooltip.getInstance($saveBtn[0])?.dispose();
+  $saveBtn.remove();
+  bootstrap.Tooltip.getInstance(this)?.dispose();
+  $(this).remove();
 
   // Check if all rows were already saved or canceled (no rows are still being edited)
   if ($("#StaticDHCPTable .save-static-row").length === 0) {
@@ -379,46 +415,42 @@ $(document).on("click", ".cancel-static-row", function () {
     $("#StaticDHCPTable button").prop("disabled", false);
     // and re-enable the textarea
     $("#dhcp-hosts").prop("disabled", false);
+    staticDHCPTable.rows().invalidate("dom").draw(false);
   }
 });
 
 // Delete button for each row removes that line from the textarea and updates the table
 $(document).on("click", ".delete-static-row", function () {
-  const rowIdx = Number.parseInt($(this).data("row"), 10);
+  const rowIdx = Math.trunc($(this).data("row"));
   const lines = $("#dhcp-hosts").val().split(/\r?\n/u);
   lines.splice(rowIdx, 1);
   $("#dhcp-hosts").val(lines.join("\n"));
   // Hide the tooltip
-  $(this).tooltip("hide");
+  bootstrap.Tooltip.getInstance(this)?.hide();
   renderStaticDHCPTable();
 });
 
 // Add button for each row inserts a new empty line after this row
 $(document).on("click", ".add-static-row", function () {
-  const rowIdx = Number.parseInt($(this).data("row"), 10);
+  const rowIdx = Math.trunc($(this).data("row"));
   const lines = $("#dhcp-hosts").val().split(/\r?\n/u);
   lines.splice(rowIdx + 1, 0, "");
   $("#dhcp-hosts").val(lines.join("\n"));
   // Hide the tooltip
-  $(this).tooltip("hide");
-  renderStaticDHCPTable();
-  // Focus the new row after render
-  setTimeout(() => {
-    $("#StaticDHCPTable tbody tr")
-      .eq(rowIdx + 1)
-      .find("td:first")
-      .focus();
-  }, 10);
+  bootstrap.Tooltip.getInstance(this)?.hide();
+  renderStaticDHCPTable(rowIdx + 1);
 });
 
 // Update table on load and whenever textarea changes
 $(() => {
   processDHCPConfig();
-  renderStaticDHCPTable();
-  $("#dhcp-hosts").on("input", function () {
+  $("#dhcp-hosts").on("input", () => {
     // Don't rebuild the table while a row is being edited (a Save button exists),
     // otherwise unsaved cell edits would be silently destroyed by tbody.empty()
-    if ($("#StaticDHCPTable .save-static-row").length > 0) return;
+    if ($("#StaticDHCPTable .save-static-row").length > 0) {
+      return;
+    }
+
     renderStaticDHCPTable();
   });
 });
@@ -437,13 +469,13 @@ $(document).on("focus input", "#StaticDHCPTable td[contenteditable]", function (
     )
       .attr("data-row", idx)
       .attr("title", "Confirm changes to this line")
-      .attr("data-toggle", "tooltip");
+      .attr("data-bs-toggle", "tooltip");
     const cancelBtn = $(
       '<button type="button" class="btn btn-warning btn-xs cancel-static-row"><span class="fa fa-fw fa-undo"></span></button>'
     )
       .attr("data-row", idx)
       .attr("title", "Cancel changes and restore original values")
-      .attr("data-toggle", "tooltip");
+      .attr("data-bs-toggle", "tooltip");
 
     // Add the save button to the actions column
     row.find("td").last().prepend(saveBtn, " ", cancelBtn, " ");
@@ -454,7 +486,10 @@ $(document).on("focus input", "#StaticDHCPTable td[contenteditable]", function (
 });
 
 // On table redraw, ensure all buttons are enabled and hints are removed
-function renderStaticDHCPTable() {
+function renderStaticDHCPTable(focusRow) {
+  const page = staticDHCPTable?.page();
+  // Restore detached pages before rebuilding from the authoritative textarea.
+  staticDHCPTable?.destroy();
   const tbody = $("#StaticDHCPTable tbody");
   tbody.empty();
   const lines = $("#dhcp-hosts").val().split(/\r?\n/u);
@@ -466,21 +501,24 @@ function renderStaticDHCPTable() {
     )
       .attr("data-row", idx)
       .attr("title", "Delete this line")
-      .attr("data-toggle", "tooltip");
+      .attr("data-bs-toggle", "tooltip");
 
     const addBtn = $(
       '<button type="button" class="btn btn-primary btn-xs add-static-row"><span class="fa fa-fw fa-plus"></span></button>'
     )
       .attr("data-row", idx)
       .attr("title", "Add new line after this")
-      .attr("data-toggle", "tooltip");
+      .attr("data-bs-toggle", "tooltip");
 
     // Create the new row - store the original data, in case we need to restore the values
     const tr = $("<tr></tr>").attr("data-row", idx).attr("data-original-line", line);
 
     if (parsed === "advanced") {
       tr.addClass("table-warning").append(
-        `<td colspan="3" class="text-muted"><em>Advanced settings present in line</em> ${idx + 1}</td>`
+        $("<td></td>").append(
+          $('<em class="text-muted"></em>').text(`Advanced settings present in line ${idx + 1}`)
+        ),
+        "<td></td><td></td>"
       );
     } else {
       const cell = '<td contenteditable="true"></td>';
@@ -500,7 +538,7 @@ function renderStaticDHCPTable() {
       }
 
       const tdHostname = $(cell).addClass("static-hostname").text(parsed.hostname);
-      if (parsed.hostname && !utils.validateHostnameDHCP(parsed.hostname)) {
+      if (parsed.hostname && !utils.validateHostname(parsed.hostname)) {
         tdHostname.addClass("table-danger");
       }
 
@@ -515,6 +553,47 @@ function renderStaticDHCPTable() {
   }
 
   tbody.find(".delete-static-row, .add-static-row").prop("disabled", false);
+  staticDHCPTable = $("#StaticDHCPTable").DataTable({
+    order: [[1, "asc"]],
+    columnDefs: [
+      { targets: 1, type: "ip-address" },
+      { targets: 3, orderable: false, searchable: false },
+    ],
+    // Do not detach a row with unsaved edits when sorting, filtering or paging.
+    preDrawCallback() {
+      return $("#StaticDHCPTable .save-static-row").length === 0;
+    },
+    lengthMenu: [
+      [10, 25, 50, 100, -1],
+      [10, 25, 50, 100, "All"],
+    ],
+    stateSave: true,
+    stateDuration: 0,
+    stateSaveCallback(settings, data) {
+      utils.stateSaveCallback("static-dhcp-table", data);
+    },
+    stateLoadCallback() {
+      return utils.stateLoadCallback("static-dhcp-table");
+    },
+  });
+
+  if (focusRow === undefined) {
+    if (page !== undefined) {
+      staticDHCPTable.page(Math.min(page, staticDHCPTable.page.info().pages - 1)).draw("page");
+    }
+  } else {
+    // A new blank row may not match the current filter or sort next to its source.
+    staticDHCPTable.search("").draw();
+    const row = staticDHCPTable.row(`tr[data-row="${focusRow}"]`);
+    const position = staticDHCPTable
+      .rows({ order: "applied", search: "applied" })
+      .indexes()
+      .indexOf(row.index());
+    const length = staticDHCPTable.page.len();
+    staticDHCPTable.page(length === -1 ? 0 : Math.floor(position / length)).draw("page");
+    $(row.node()).find("td:first").focus();
+  }
+
   showLineNumbers();
 }
 
@@ -526,7 +605,8 @@ $(document).on("click", ".copy-to-static", function () {
       "warning",
       "",
       "Finish editing first",
-      "Please confirm or cancel the row you are editing before copying a lease."
+      "Please confirm or cancel the row you are editing before copying a lease.",
+      null
     );
     return;
   }
@@ -551,12 +631,21 @@ function updateLineNumbers(force) {
   const linesElem = document.getElementById("dhcp-hosts-lines");
   updateLineNumbers.lastLineCount ||= 0;
 
-  if (!textarea || !linesElem) return;
+  if (!textarea || !linesElem) {
+    return;
+  }
+
   const lines = textarea.value.split("\n").length || 1;
-  if (!force && lines === updateLineNumbers.lastLineCount) return;
+  if (!force && lines === updateLineNumbers.lastLineCount) {
+    return;
+  }
+
   updateLineNumbers.lastLineCount = lines;
   let html = "";
-  for (let i = 1; i <= lines; i++) html += i + "<br>";
+  for (let i = 1; i <= lines; i++) {
+    html += i + "<br>";
+  }
+
   linesElem.innerHTML = html;
   // Apply the same styles to the lines element as the textarea
   for (const property of [
@@ -567,7 +656,7 @@ function updateLineNumbers(force) {
     "lineHeight",
     "padding",
   ]) {
-    linesElem.style[property] = globalThis.getComputedStyle(textarea)[property];
+    linesElem.style[property] = getComputedStyle(textarea)[property];
   }
 
   // Update "--num-lines" variable and let CSS handle the height
@@ -581,11 +670,11 @@ function syncScroll() {
 
 document.getElementById("dhcp-hosts").addEventListener("scroll", syncScroll);
 
-document.getElementById("dhcp-hosts").addEventListener("input", function () {
+document.getElementById("dhcp-hosts").addEventListener("input", () => {
   updateLineNumbers(false);
 });
 
-window.addEventListener("resize", function () {
+window.addEventListener("resize", () => {
   updateLineNumbers(true);
 });
 
@@ -613,7 +702,7 @@ $(document).on("input blur paste", "#StaticDHCPTable td.static-ipaddr", function
 
 $(document).on("input blur paste", "#StaticDHCPTable td.static-hostname", function () {
   const val = $(this).text().trim();
-  if (val && !utils.validateHostnameDHCP(val)) {
+  if (val && !utils.validateHostname(val)) {
     $(this).addClass("table-danger");
     $(this).attr(
       "title",

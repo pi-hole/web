@@ -20,6 +20,7 @@ let from = null;
 let until = null;
 
 const dateformat = "MMM Do YYYY, HH:mm";
+const defaultViewKey = "query-log-default-view";
 
 let table = null;
 let cursor = null;
@@ -145,6 +146,11 @@ function handleAjaxError(xhr, textStatus) {
 }
 
 function parseQueryStatus(data) {
+  const buttonAllow =
+    '<button type="button" class="btn btn-sm text-nowrap btn-whitelist"><i class="fas fa-check"></i> Allow</button>';
+  const buttonDeny =
+    '<button type="button" class="btn btn-sm text-nowrap btn-blacklist"><i class="fa fa-ban"></i> Deny</button>';
+
   // Parse query status
   let fieldtext;
   let buttontext;
@@ -157,8 +163,7 @@ function parseQueryStatus(data) {
       colorClass = "text-red";
       icon = "fa-solid fa-ban";
       fieldtext = "Blocked (gravity)";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-green btn-whitelist"><i class="fas fa-check"></i> Allow</button>';
+      buttontext = buttonAllow;
       blocked = true;
       break;
     case "FORWARDED":
@@ -167,30 +172,26 @@ function parseQueryStatus(data) {
       fieldtext =
         (data.reply.type !== "UNKNOWN" ? "Forwarded, reply from " : "Forwarded to ") +
         utils.escapeHtml(data.upstream);
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-red btn-blacklist"><i class="fa fa-ban"></i> Deny</button>';
+      buttontext = buttonDeny;
       break;
     case "CACHE":
       colorClass = "text-green";
       icon = "fa-solid fa-database";
       fieldtext = "Served from cache";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-red btn-blacklist"><i class="fa fa-ban"></i> Deny</button>';
+      buttontext = buttonDeny;
       break;
     case "REGEX":
       colorClass = "text-red";
       icon = "fa-solid fa-ban";
       fieldtext = "Blocked (regex)";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-green btn-whitelist"><i class="fas fa-check"></i> Allow</button>';
+      buttontext = buttonAllow;
       blocked = true;
       break;
     case "DENYLIST":
       colorClass = "text-red";
       icon = "fa-solid fa-ban";
       fieldtext = "Blocked (exact)";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-green btn-whitelist"><i class="fas fa-check"></i> Allow</button>';
+      buttontext = buttonAllow;
       blocked = true;
       break;
     case "EXTERNAL_BLOCKED_IP":
@@ -225,8 +226,7 @@ function parseQueryStatus(data) {
       colorClass = "text-red";
       icon = "fa-solid fa-ban";
       fieldtext = "Blocked (gravity, CNAME)";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-green btn-whitelist"><i class="fas fa-check"></i> Allow</button>';
+      buttontext = buttonAllow;
       isCNAME = true;
       blocked = true;
       break;
@@ -234,8 +234,7 @@ function parseQueryStatus(data) {
       colorClass = "text-red";
       icon = "fa-solid fa-ban";
       fieldtext = "Blocked (regex denied, CNAME)";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-green btn-whitelist"><i class="fas fa-check"></i> Allow</button>';
+      buttontext = buttonAllow;
       isCNAME = true;
       blocked = true;
       break;
@@ -243,8 +242,7 @@ function parseQueryStatus(data) {
       colorClass = "text-red";
       icon = "fa-solid fa-ban";
       fieldtext = "Blocked (exact denied, CNAME)";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-green btn-whitelist"><i class="fas fa-check"></i> Allow</button>';
+      buttontext = buttonAllow;
       isCNAME = true;
       blocked = true;
       break;
@@ -264,15 +262,13 @@ function parseQueryStatus(data) {
       colorClass = "text-green";
       icon = "fa-solid fa-hourglass-half";
       fieldtext = "Already forwarded, awaiting reply";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-red btn-blacklist"><i class="fa fa-ban"></i> Deny</button>';
+      buttontext = buttonDeny;
       break;
     case "CACHE_STALE":
       colorClass = "text-green";
       icon = "fa-solid fa-infinity";
       fieldtext = "Served by cache optimizer";
-      buttontext =
-        '<button type="button" class="btn btn-default btn-sm text-red btn-blacklist"><i class="fa fa-ban"></i> Deny</button>';
+      buttontext = buttonDeny;
       break;
     case "SPECIAL_DOMAIN":
       colorClass = "text-red";
@@ -355,7 +351,7 @@ function formatInfo(data) {
   // Parse Query Status
   const dnssec = parseDNSSEC(data);
   const queryStatus = parseQueryStatus(data);
-  const divStart = '<div class="col-xl-2 col-lg-4 col-md-6 col-12 overflow-wrap">';
+  const divStart = '<div class="w-auto">';
   let statusInfo = "";
   if (queryStatus.colorClass !== false) {
     statusInfo =
@@ -462,9 +458,8 @@ function formatInfo(data) {
   );
 }
 
-function addSelectSuggestion(name, dict, data) {
+function setSelectSuggestions(name, value, suggestions) {
   const obj = $("#" + name + "_filter");
-  let value = "";
   obj.empty();
 
   // In order for the placeholder value to appear, we have to have a blank
@@ -474,29 +469,25 @@ function addSelectSuggestion(name, dict, data) {
   // placeholder.
   obj.append($("<option />"));
 
-  // Add GET parameter as first suggestion (if present and not already included)
-  if (name in dict) {
-    value = decodeURIComponent(dict[name]);
-    if (!data.includes(value)) data.unshift(value);
+  // Preserve the selected value even when it isn't in the API suggestions.
+  if (value && !suggestions.includes(value)) {
+    obj.append($("<option />").val(value).text(value));
   }
 
-  // Add data obtained from API
-  for (const text of Object.values(data)) {
+  for (const text of suggestions) {
     obj.append($("<option />").val(text).text(text));
   }
 
-  // Select GET parameter (if present)
-  if (name in dict) {
-    obj.val(value);
-  }
+  obj.val(value ?? "").trigger("change.select2");
 }
 
-function getSuggestions(dict) {
+function getSuggestions() {
   $.get(
     document.body.dataset.apiurl + "/queries/suggestions",
     data => {
-      for (const filter of Object.values(filters)) {
-        addSelectSuggestion(filter, dict, data.suggestions[filter]);
+      const activeFilters = parseFilters();
+      for (const filter of filters) {
+        setSelectSuggestions(filter, activeFilters[filter], data.suggestions[filter]);
       }
     },
     "json"
@@ -507,32 +498,66 @@ function parseFilters() {
   return Object.fromEntries(filters.map(filter => [filter, $(`#${filter}_filter`).val()]));
 }
 
-function filterOn(param, dict) {
-  const typ = typeof dict[param];
-  return param in dict && (typ === "number" || (typ === "string" && dict[param].length > 0));
+function updateViewButtons(upstream) {
+  $("[data-query-view]").each(function () {
+    const selected = this.dataset.queryView === (upstream ?? "");
+    $(this).toggleClass("active", selected).attr("aria-pressed", String(selected));
+  });
 }
 
-function getAPIURL(filters) {
+function applyQueryView(upstream) {
+  const filter = $("#upstream_filter");
+  if (upstream && [...filter[0].options].every(option => option.value !== upstream)) {
+    filter.append($("<option />").val(upstream).text(upstream));
+  }
+
+  filter.val(upstream).trigger("change.select2");
+  refreshTable();
+}
+
+function filterOn(param, dict) {
+  if (!Object.hasOwn(dict, param)) {
+    return false;
+  }
+
+  const typ = typeof dict[param];
+  return typ === "number" || (typ === "string" && dict[param].length > 0);
+}
+
+function getAPIURL(queryFilters) {
   let apiurl = document.body.dataset.apiurl + "/queries?";
-  for (const [key, filter] of Object.entries(filters)) {
-    if (filterOn(key, filters)) {
-      if (!apiurl.endsWith("?")) apiurl += "&";
-      apiurl += `${key}=${encodeURIComponent(filter)}`;
+  for (const [key, filter] of Object.entries(queryFilters)) {
+    if (!filterOn(key, queryFilters)) {
+      continue;
     }
+
+    if (!apiurl.endsWith("?")) {
+      apiurl += "&";
+    }
+
+    apiurl += `${key}=${encodeURIComponent(filter)}`;
   }
 
   // Omit from/until filtering if we cannot reach these times. This will speed
   // up the database lookups notably on slow devices. The API accepts timestamps
   // in seconds since epoch
-  if (from > beginningOfTime) apiurl += "&from=" + from;
-  if (until > beginningOfTime && until < endOfTime) apiurl += "&until=" + until;
+  if (from > beginningOfTime) {
+    apiurl += "&from=" + from;
+  }
 
-  if ($("#disk").prop("checked")) apiurl += "&disk=true";
+  if (until > beginningOfTime && until < endOfTime) {
+    apiurl += "&until=" + until;
+  }
+
+  if ($("#disk").prop("checked")) {
+    apiurl += "&disk=true";
+  }
 
   return apiurl;
 }
 
 let liveMode = false;
+const expandedRows = new Set();
 $("#live").prop("checked", liveMode);
 $("#live").on("click", function () {
   liveMode = $(this).prop("checked");
@@ -542,7 +567,8 @@ $("#live").on("click", function () {
 
 function liveUpdate() {
   if (liveMode) {
-    refreshTable();
+    // Keep the user on the page they are viewing
+    refreshTable(false);
   }
 }
 
@@ -550,11 +576,19 @@ $(() => {
   // Do we want to show DNSSEC icons?
   getDnssecConfig();
 
-  // Do we want to filter queries?
-  const GETDict = utils.parseQueryString();
+  const initialFilters = utils.parseQueryString();
+  const savedView = localStorage.getItem(defaultViewKey);
+  const defaultView = savedView === "blocklist" || savedView === "permitted" ? savedView : "";
+  $("#default-query-view").val(defaultView);
+  // Dashboard and bookmarked links specify their own filters.
+  if (Object.keys(initialFilters).length === 0 && defaultView) {
+    initialFilters.upstream = defaultView;
+  }
 
   for (const [sel, element] of Object.entries(filters)) {
+    setSelectSuggestions(element, initialFilters[element], []);
     $(`#${element}_filter`).select2({
+      theme: "bootstrap-5",
       width: "100%",
       tags: sel < 4, // Only the first four (client(IP/name), domain, upstream) are allowed to freely specify input
       placeholder: "Select...",
@@ -562,15 +596,16 @@ $(() => {
     });
   }
 
-  getSuggestions(GETDict);
-  const apiURL = getAPIURL(GETDict);
+  getSuggestions();
+  updateViewButtons(initialFilters.upstream);
+  const apiURL = getAPIURL(initialFilters);
 
-  if ("from" in GETDict) {
-    from = Number(GETDict.from);
+  if ("from" in initialFilters) {
+    from = Number(initialFilters.from);
   }
 
-  if ("until" in GETDict) {
-    until = Number(GETDict.until);
+  if ("until" in initialFilters) {
+    until = Number(initialFilters.until);
   }
 
   table = $("#all-queries").DataTable({
@@ -579,7 +614,9 @@ $(() => {
       error: handleAjaxError,
       dataSrc: "queries",
       data(d) {
-        if (cursor !== null) d.cursor = cursor;
+        if (cursor !== null) {
+          d.cursor = cursor;
+        }
       },
       dataFilter(d) {
         const json = JSON.parse(d);
@@ -611,7 +648,7 @@ $(() => {
         width: "10%",
         render(data, type) {
           if (type === "display") {
-            return moment.unix(data).format("Y-MM-DD [<br class='hidden-lg'>]HH:mm:ss z");
+            return moment.unix(data).format("Y-MM-DD [<br class='d-xl-none'>]HH:mm:ss z");
           }
 
           return data;
@@ -637,7 +674,11 @@ $(() => {
     stateLoadCallback() {
       const state = utils.stateLoadCallback("query_log_table");
       // Default to 25 entries if "All" was previously selected
-      if (state) state.length = state.length === -1 ? 25 : state.length;
+      if (state) {
+        const pageLength = state.length;
+        state.length = pageLength === -1 ? 25 : pageLength;
+      }
+
       return state;
     },
     rowCallback(row, data) {
@@ -704,8 +745,28 @@ $(() => {
         $("td:eq(6)", row).html(querystatus.buttontext);
       }
     },
+    drawCallback() {
+      // Re-open details rows that were expanded before the table was redrawn
+      if (expandedRows.size === 0) {
+        return;
+      }
+
+      //eslint-disable-next-line no-void
+      void this.api()
+        .rows()
+        .every(function () {
+          const data = this.data();
+          if (expandedRows.has(data.id)) {
+            this.child(formatInfo(data), "details-row").show();
+            $(this.node()).addClass("shown");
+          }
+
+          return null;
+        });
+    },
     initComplete() {
-      this.api()
+      //eslint-disable-next-line no-void
+      void this.api()
         .columns()
         .every(function () {
           // Skip columns that are not searchable
@@ -717,6 +778,7 @@ $(() => {
 
           // Replace footer text with input field for searchable columns
           const input = document.createElement("input");
+          input.classList.add("form-control", "form-control-sm", "w-auto");
           input.placeholder = this.footer().textContent;
           this.footer().replaceChildren(input);
 
@@ -752,26 +814,37 @@ $(() => {
 
   // Add event listener for opening and closing details, except on rows with "details-row" class
   $("#all-queries tbody").on("click", "tr:not(.details-row)", function () {
-    const tr = $(this);
-    const row = table.row(tr);
-
-    if (globalThis.getSelection().toString().length > 0) {
+    if (getSelection().toString().length > 0) {
       // This event was triggered by a selection, so don't open the row
       return;
     }
+
+    const tr = $(this);
+    const row = table.row(tr);
+
+    const queryId = row.data().id;
 
     if (row.child.isShown()) {
       // This row is already open - close it
       row.child.hide();
       tr.removeClass("shown");
+      expandedRows.delete(queryId);
     } else {
       // Open this row. Add a class to the row
       row.child(formatInfo(row.data()), "details-row").show();
       tr.addClass("shown");
+      expandedRows.add(queryId);
     }
   });
 
-  $("#refresh").on("click", refreshTable);
+  // Applying (new) filters starts again from the first page
+  $("#refresh").on("click", () => refreshTable());
+  $("[data-query-view]").on("click", event => {
+    applyQueryView(event.currentTarget.dataset.queryView);
+  });
+  $("#default-query-view").on("change", event => {
+    localStorage.setItem(defaultViewKey, event.currentTarget.value);
+  });
 
   // Disable live mode when #disk is checked
   $("#disk").on("click", function () {
@@ -785,7 +858,7 @@ $(() => {
   });
 });
 
-function refreshTable() {
+function refreshTable(resetPage = true) {
   // Set cursor to NULL so we pick up newer queries
   cursor = null;
 
@@ -793,9 +866,13 @@ function refreshTable() {
   table.clear();
 
   // Source data from API
-  const filters = parseFilters();
-  filters.from = from;
-  filters.until = until;
-  const apiUrl = getAPIURL(filters);
-  table.ajax.url(apiUrl).draw();
+  const activeFilters = parseFilters();
+  updateViewButtons(activeFilters.upstream);
+  activeFilters.from = from;
+  activeFilters.until = until;
+  const apiUrl = getAPIURL(activeFilters);
+  // Changed filters start again from page 1, as the current page may no longer exist
+  const filtersChanged = apiUrl !== table.ajax.url();
+  // draw(false) keeps the current paging position, draw() resets to page 1
+  table.ajax.url(apiUrl).draw(resetPage || filtersChanged);
 }

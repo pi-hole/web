@@ -8,6 +8,7 @@
 /* global utils:false, apiFailure:false*/
 
 "use strict";
+globalThis.toasts ??= {};
 
 $(() => {
   // Handle hiding of alerts
@@ -46,13 +47,13 @@ function setConfigValues(topic, key, value) {
     envTitle.find(".expert-warning").length === 0
   ) {
     envTitle.append(
-      `<span class="expert-warning">&nbsp;&nbsp;<i class="fas fa-wrench" title="Expert level setting"></i></span>`
+      '<span class="expert-warning">&nbsp;&nbsp;<i class="fas fa-wrench" title="Expert level setting"></i></span>'
     );
   }
 
   if (value.flags.restart_dnsmasq && envTitle.find(".restart-warning").length === 0) {
     envTitle.append(
-      `<span class="restart-warning">&nbsp;&nbsp;<i class="fas fa-redo text-orange" title="Setting requires FTL restart on change"></i></span>`
+      '<span class="restart-warning">&nbsp;&nbsp;<i class="fas fa-redo text-orange" title="Setting requires FTL restart on change"></i></span>'
     );
   }
 
@@ -60,7 +61,7 @@ function setConfigValues(topic, key, value) {
     // If this setting has been set by environment variable, display a padlock in the section title
     if (envTitle.find(".env-warning").length === 0) {
       envTitle.append(
-        `<span class="env-warning">&nbsp;&nbsp;<i class="fas fa-lock text-orange env-warning" title="Settings overwritten by an environment variable are read-only"></i></span>`
+        '<span class="env-warning">&nbsp;&nbsp;<i class="fas fa-lock text-orange env-warning" title="Settings overwritten by an environment variable are read-only"></i></span>'
       );
     }
 
@@ -131,22 +132,30 @@ function saveSettings() {
     }
 
     // If this is a radio button, skip all but the checked one
-    if ($(this).is(":radio") && !$(this).is(":checked")) return;
+    if ($(this).is(":radio") && !$(this).is(":checked")) {
+      return;
+    }
 
     // If this is a string array, split the value into an array
     if ($(this).is("textarea")) {
       value = $(this).val();
       value = value === "" ? [] : value.split("\n");
+
+      // On DNS settings page, upstream table selections are merged at save
+      // time so the textarea can remain manual-only in the UI.
+      if (key === "dns.upstreams" && typeof globalThis.getMergedDNSupstreams === "function") {
+        value = globalThis.getMergedDNSupstreams(value);
+      }
     }
 
     // If this is an integer number, parse it accordingly
     if ($(this).data("type") === "integer") {
-      value = Number.parseInt(value, 10);
+      value = value === "" ? NaN : Math.trunc(value);
     }
 
     // If this is a floating point value, parse it accordingly
     if ($(this).data("type") === "float") {
-      value = Number.parseFloat(value);
+      value = value === "" ? NaN : Number(value);
     }
 
     // Build deep object
@@ -165,6 +174,14 @@ function saveSettings() {
     $.extend(true, settings, obj);
   });
 
+  globalThis.toasts.settings = utils.showAlert(
+    "info",
+    "",
+    "Saving and applying settings...",
+    null,
+    null
+  );
+
   // Apply changes
   $.ajax({
     url: document.body.dataset.apiurl + "/config",
@@ -181,14 +198,21 @@ function saveSettings() {
         "success",
         "fa-solid fa-fw fa-floppy-disk",
         "Successfully saved and applied settings",
-        ""
+        "",
+        globalThis.toasts.settings
       );
       // Show loading overlay
       utils.loadingOverlay(true);
     })
     .fail((data, exception) => {
       utils.enableAll();
-      utils.showAlert("error", "", "Error while applying settings", data.responseText);
+      utils.showAlert(
+        "error",
+        "",
+        "Error while applying settings",
+        data.responseText,
+        globalThis.toasts.settings
+      );
       console.log(exception); // eslint-disable-line no-console
       apiFailure(data);
     });
