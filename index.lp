@@ -123,41 +123,29 @@ mg.include('scripts/lua/header_authenticated.lp','r')
         </div>
 
         <div class="row">
-            <div class="col-md-6">
-                <div class="card" id="query-types-pie">
-                    <div class="card-header">
-                        <h3 class="card-title">Query Types</h3>
+            <? for _, chart in ipairs({{"query-types", "Query types"}, {"query-destinations", "Query destinations"}}) do ?>
+            <div class="col-lg-6">
+                <div class="card query-breakdown" id="<?=chart[1]?>">
+                    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <h3 class="card-title me-auto fw-semibold"><?=chart[2]?></h3>
+                        <small class="text-body-secondary text-end"></small>
                     </div>
-                    <div class="card-body">
-                        <div style="width:50%">
-                            <canvas id="queryTypePieChart" width="280" height="280"></canvas>
-                        </div>
-                        <div class="chart-legend" style="width:50%" id="query-types-legend" ></div>
-                    </div>
+                    <ul class="card-body list-unstyled mb-0" aria-label="<?=chart[2]?>"></ul>
                     <div class="overlay">
                         <i class="fa fa-sync fa-spin"></i>
                     </div>
-                    <!-- /.card-body -->
                 </div>
             </div>
-            <div class="col-md-6">
-                <div class="card" id="forward-destinations-pie">
-                    <div class="card-header">
-                        <h3 class="card-title">Upstream servers</h3>
-                    </div>
-                    <div class="card-body">
-                        <div style="width:50%">
-                            <canvas id="forwardDestinationPieChart" width="280" height="280" class="no-user-select"></canvas>
-                        </div>
-                        <div class="chart-legend" style="width:50%" id="forward-destinations-legend"></div>
-                    </div>
-                    <div class="overlay">
-                        <i class="fa fa-sync fa-spin"></i>
-                    </div>
-                    <!-- /.card-body -->
-                </div>
-            </div>
+            <? end ?>
         </div>
+        <template id="query-share">
+            <li class="query-share">
+                <div><a class="fw-semibold"></a> <small class="text-body-secondary d-inline-block"></small></div>
+                <span></span>
+                <strong class="fw-semibold"></strong>
+                <div class="progress" aria-hidden="true"><div class="progress-bar"></div></div>
+            </li>
+        </template>
 
         <? if pihole.boxedlayout() then tablelayout = 'col-md-6' else  tablelayout = 'col-md-6 col-lg-6' end ?>
         <div class="row">
