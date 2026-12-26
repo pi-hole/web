@@ -347,6 +347,26 @@ $(() => {
   const correlationLimit = dnsTraffic.limit;
   const correlations = new Map();
 
+  async function summarizeMatches(url, params) {
+    const data = await $.getJSON(url);
+    const summary = dnsInsights.correlate(data, params);
+    if (
+      !params.has("dnssec") ||
+      !params.has("upstream") ||
+      data.queries.every(q => !(dnsTraffic.known(q.domain) && !dnsTraffic.keyQuery(q)))
+    ) {
+      return summary;
+    }
+
+    try {
+      const config = await $.getJSON(document.body.dataset.apiurl + "/config/dns/revServers");
+      return summary + dnsFailures.forwardingAdvice(data.queries, config.config.dns);
+    } catch {
+      // The Query Log can be available even when settings are restricted.
+      return summary;
+    }
+  }
+
   function queryActions(params, all = false) {
     const subject = params.get("reply") ?? "DNSSEC failures";
     const scope = params.has("upstream") || all ? "" : " (all servers)";
@@ -370,16 +390,14 @@ $(() => {
       if (!correlations.has(key)) {
         const url =
           document.body.dataset.apiurl + "/queries?" + key + "&length=" + correlationLimit;
-        correlations.set(
-          key,
-          $.getJSON(url).then(data => dnsInsights.correlate(data, params))
-        );
+        correlations.set(key, summarizeMatches(url, params));
       }
 
       const request = correlations.get(key);
       try {
         result.textContent = await request;
-        button.replaceWith(element("span", subject + scope, "small fw-semibold"));
+        button.remove();
+        link.classList.remove("ms-3");
       } catch {
         if (correlations.get(key) === request) {
           correlations.delete(key);

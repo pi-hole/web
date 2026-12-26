@@ -34,6 +34,22 @@ globalThis.dnsFailures = (function () {
     return { name, hit, rule: matching[0], local, external };
   }
 
+  // Only identify a conditional forwarder when all visible matches used
+  // the same rule. The resolver for an internal key check can be different.
+  function forwardingAdvice(queries, config) {
+    const [first] = queries;
+    if (!first || queries.some(q => !(known(q.domain) && q.upstream && !dnsTraffic.keyQuery(q)))) {
+      return "";
+    }
+
+    const { hit } = route(first, config);
+    if (!hit || queries.some(q => route(q, config).hit?.join(",") !== hit.join(","))) {
+      return "";
+    }
+
+    return ` These used the forwarding rule for ${hit[3]}. Check that ${hit[2]} still serves it.`;
+  }
+
   function explain(q, config) {
     const { name, hit, rule, local, external } = route(q, config);
     if (q.dnssec === "BOGUS") {
@@ -492,5 +508,14 @@ globalThis.dnsFailures = (function () {
     return { checks, context };
   }
 
-  return { render, groups, explain, diagnosis, validation, recent, blockedChecks };
+  return {
+    render,
+    groups,
+    explain,
+    forwardingAdvice,
+    diagnosis,
+    validation,
+    recent,
+    blockedChecks,
+  };
 })();

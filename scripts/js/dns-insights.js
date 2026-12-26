@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false */
+/* global utils:false, dnsTraffic:false */
 "use strict";
 
 // Keep the analysis independent of rendering and network access. The tables
@@ -322,13 +322,13 @@ globalThis.dnsInsights = (function () {
     for (const query of queries) {
       const domain = query.domain?.toLowerCase();
       const ip = query.client?.ip;
-      if (!domain || domain === "hidden") {
+      if (!dnsTraffic.known(domain)) {
         hiddenNames = true;
       } else {
         names.set(domain, (names.get(domain) ?? 0) + 1);
       }
 
-      if (!ip || ip === "0.0.0.0") {
+      if (!dnsTraffic.visible(ip)) {
         hiddenClients = true;
       } else {
         clients.add(ip);
@@ -358,6 +358,25 @@ globalThis.dnsInsights = (function () {
     return count === 2 ? "Both" : "All " + number(count);
   }
 
+  // Pi-hole's own DS and DNSKEY checks are never counted as devices.
+  function requesters(internal, hiddenClients, clients) {
+    if (internal.length > 0) {
+      const types = [...new Set(internal.map(q => q.type))].join(" and ");
+      return (
+        number(internal.length) +
+        " internal " +
+        types +
+        (internal.length === 1 ? " check" : " checks")
+      );
+    }
+
+    if (hiddenClients) {
+      return "clients hidden";
+    }
+
+    return number(clients.size) + (clients.size === 1 ? " client" : " clients");
+  }
+
   function correlate({ queries, recordsFiltered }, filter) {
     const count = queries.length;
     if (!count) {
@@ -372,10 +391,10 @@ globalThis.dnsInsights = (function () {
           ? "1 logged query"
           : number(count) + " logged queries",
       hiddenNames ? "names hidden" : number(names.size) + (names.size === 1 ? " name" : " names"),
-      hiddenClients
-        ? "clients hidden"
-        : number(clients.size) + (clients.size === 1 ? " client" : " clients"),
     ];
+    const internal = queries.filter(q => q.client && dnsTraffic.keyQuery(q));
+    parts.push(requesters(internal, hiddenClients, clients));
+
     const text = [parts.join(" · ") + "."];
     if (overlap) {
       text.push(
@@ -395,17 +414,39 @@ globalThis.dnsInsights = (function () {
     if (reverse > count / 2 && filter.get("reply") === "NXDOMAIN") {
       text.push("Most are devices without a hostname.");
     } else if (!hiddenNames && count > 1) {
-      const most = Math.max(...names.values());
-      if (names.size === 1) {
-        text.push("Check this name first.");
-      } else if (most > count / 2) {
-        text.push("Check the most common name first.");
-      } else if (!hiddenClients && clients.size === 1) {
-        text.push("Check the one client that sent these.");
+      for (const [name, hits] of names) {
+        if (hits > count / 2) {
+          text.push(
+            hits === count
+              ? `All were for ${name}.`
+              : `${number(hits)} of ${number(count)} were for ${name}.`
+          );
+          break;
+        }
       }
     }
 
+    if (filter.has("dnssec") && internal.length === count) {
+      text.push(
+        "These are Pi-hole's own DNSSEC checks.",
+        keyAdvice(
+          internal.some(q => q.type === "DS"),
+          internal.some(q => q.type === "DNSKEY")
+        )
+      );
+    }
+
     return text.join(" ");
+  }
+
+  function keyAdvice(ds, dnskey) {
+    const types = ds && dnskey ? "DS and DNSKEY" : ds ? "DS" : "DNSKEY";
+    return (
+      `Check whether the upstream blocks ${types} requests from Pi-hole. ` +
+      (ds
+        ? "Without a DS record, it must send signed proof."
+        : "Check that it returns the zone's keys and signatures.")
+    );
   }
 
   // One response can carry a DNS error and fail local validation. Aggregate
@@ -612,6 +653,7 @@ globalThis.dnsInsights = (function () {
   return {
     analyze,
     correlate,
+    keyAdvice,
     errorFilter,
     queryFilters,
     queryFilter,
