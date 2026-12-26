@@ -32,6 +32,40 @@ globalThis.dnsTraffic = (function () {
     return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
   };
 
+  // Use only recorded Extended DNS Errors. Indeterminate and bogus
+  // are intentionally less specific than missing signatures or proofs.
+  function validationReason(code) {
+    const meanings = {
+      1: "Unsupported key algorithm.",
+      2: "Unsupported DS digest.",
+      5: "Validation was inconclusive.",
+      6: "Validation failed.",
+      7: "A signature expired. Check the clock.",
+      8: "A signature is not valid yet. Check the clock.",
+      9: "A key was missing.",
+      10: "A signature was missing.",
+      11: "No usable signing key.",
+      12: "A proof of absence was missing.",
+      13: "A cached error.",
+      22: "No server was reachable.",
+      23: "A network error.",
+      24: "The reply contained invalid data.",
+      25: "The signature dates are invalid.",
+      27: "Unsupported NSEC3 settings.",
+    };
+    return meanings[code] ?? "Another validation error.";
+  }
+
+  function relatedFailures(keys) {
+    return [
+      ...new Set(
+        keys
+          .filter(q => q.dnssec === "BOGUS")
+          .map(q => q.type + " for " + q.domain + (q.upstream ? " via " + q.upstream : ""))
+      ),
+    ].slice(0, 3);
+  }
+
   async function read(filters) {
     const params = new URLSearchParams({ ...filters, length: limit });
     const result = await $.getJSON(document.body.dataset.apiurl + "/queries?" + params);
@@ -269,6 +303,8 @@ globalThis.dnsTraffic = (function () {
     slow,
     failed,
     keyQuery,
+    validationReason,
+    relatedFailures,
     read,
     impact,
     byClient,

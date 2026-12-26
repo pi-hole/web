@@ -176,7 +176,13 @@ globalThis.dnsInvestigation = (function () {
       }
 
       if (first.dnssec === "BOGUS") {
-        panel.append(hint("The first reply failed DNSSEC validation."));
+        const dependencies = dnsTraffic.relatedFailures(related.keys);
+        panel.append(
+          hint(
+            "The first reply failed DNSSEC validation." +
+              (dependencies.length > 0 ? " Failed: " + dependencies.join(", ") + "." : "")
+          )
+        );
       }
 
       panel.append(
@@ -422,6 +428,8 @@ globalThis.dnsInvestigation = (function () {
 
     const context = range.client_ip || range.domain ? [] : extraSignals(ui, snapshot, forwarded);
     return [
+      ...dnsFailures.validation(ui, data.clients),
+      ...dnsFailures.blockedChecks(ui, data.clients),
       ...(data.clients.clients ? await dnsDiagnostics.evidence(ui, range, data, logLink) : []),
       ...clientImpact(ui, data, data.prior, range),
       ...(data.clients.clients
@@ -648,7 +656,9 @@ globalThis.dnsInvestigation = (function () {
         const prior =
           mode === "inspect" ? await measure({ ...periods.previous, ...scope }) : undefined;
         const data = mode === "inspect" ? await read(range) : undefined;
-        const clients = await measure(inspectClients ? { ...range, clients: true } : range);
+        const clients = await measure(
+          inspectClients ? { ...range, clients: true, validation: true } : range
+        );
         if (inspectClients) {
           if (!Array.isArray(clients.clients)) {
             throw new TypeError("Missing client totals");

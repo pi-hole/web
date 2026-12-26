@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsInvestigation:false, dnsHistory:false */
+/* global dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsInvestigation:false, dnsHistory:false */
 
 "use strict";
 
@@ -1190,12 +1190,25 @@ $(() => {
 
   // Rank actionable checks separately from observations that can explain a
   // measurement. Always use all servers, even if the Upstreams tab is filtered.
-  function recommendations() {
+  async function recommendations() {
     const area = document.querySelector("#dns-findings");
     const badge = document.querySelector("#dns-count");
+    const requested = snapshot;
+    area.replaceChildren(hint("Checking DNSSEC..."));
+    badge.hidden = true;
+    const { checks, context } = await dnsFailures.recent(snapshot, {
+      element,
+      title,
+      hint,
+      table,
+      more,
+      insight,
+    });
+    if (requested !== snapshot) {
+      return;
+    }
+
     const tracking = dnsHistory.begin(snapshot, { element, hint });
-    const checks = [];
-    const context = [];
     const rows = snapshot.upstreams;
     function add(tab, heading, text, { row, level = "warning", filter, watch, pool } = {}) {
       const box = insight(heading, text, level);
@@ -1289,7 +1302,7 @@ $(() => {
         cache();
         encryption();
         recommendations();
-        dnsInvestigation.mount({ element, title, hint, table, metrics, more }, data);
+        dnsInvestigation.mount({ element, title, hint, table, metrics, more, insight }, data);
         const since = new Date((data.now - data.uptime) * 1000);
         document.querySelector("#dns-updated").textContent =
           "Since FTL started " +

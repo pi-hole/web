@@ -66,6 +66,10 @@ globalThis.explainDnsQuery = (function () {
       case "BOGUS": {
         notes.push("DNSSEC validation failed.");
 
+        if (q.ede?.code >= 0) {
+          notes.push(dnsTraffic.validationReason(q.ede.code));
+        }
+
         break;
       }
 
@@ -139,14 +143,19 @@ globalThis.explainDnsQuery = (function () {
     const nearby = await read({ client_ip: "::", from: q.time, until: q.time + 1.001, ...disk });
     const { keys } = dependencies([q], nearby.rows);
     if (keys.length === 0) {
-      return "No related DNSSEC lookups found.";
+      return nearby.partial
+        ? "No related DNSSEC lookups in the newest 1,000 entries."
+        : "No related DNSSEC lookups found.";
     }
 
+    const failures = dnsTraffic.relatedFailures(keys);
     const missing = keys.filter(row => !completed(row)).length;
     const checks =
       keys.length === 1 ? "one DNSSEC lookup" : number(keys.length) + " DNSSEC lookups";
     return (
-      `Pi-hole made ${checks} for this name.` + (missing ? ` ${number(missing)} got no reply.` : "")
+      `Pi-hole made ${checks} for this name.` +
+      (missing ? ` ${number(missing)} got no reply.` : "") +
+      (failures.length > 0 ? " Failed: " + failures.join(", ") + "." : "")
     );
   }
 
