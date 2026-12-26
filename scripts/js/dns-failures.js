@@ -304,7 +304,7 @@ globalThis.dnsFailures = (function () {
         result.text = `${what} for ${first.example}${where}. `;
       }
 
-      result.text += "Found within one second, so this is not proof.";
+      result.text += "This may be a coincidence.";
     } else if (v.names === 1) {
       result.heading = "Check DNSSEC for " + first.example;
       result.text +=
@@ -314,12 +314,11 @@ globalThis.dnsFailures = (function () {
             ? "Check whether this resolver filters DS requests."
             : "Check this name's signatures.";
     } else if (single) {
-      result.heading = "Check DNSSEC responses from " + sourceName(first);
+      result.heading = "DNSSEC checks failed via " + sourceName(first);
       result.text =
-        `${what} across ${names}, all through this resolver. ` +
-        (first.ds_failed
-          ? "Check whether it filters DS requests."
-          : "Check whether it returns complete signatures.");
+        `${what} across ${names} through this resolver. ` +
+        (first.example ? `Start with ${first.example}. ` : "") +
+        dnsInsights.keyAdvice(first.ds_failed, first.dnskey_failed);
       result.level = severity(total, v.names, failed);
     } else if (failed.every(r => r.upstream)) {
       result.heading = "DNSSEC failures span several resolvers";
@@ -333,7 +332,8 @@ globalThis.dnsFailures = (function () {
     return result;
   }
 
-  function validationDetails({ hint, table }, v, { rows }) {
+  function validationDetails({ hint, table, check }, v, result, automatic) {
+    const { rows } = result;
     const reason = v.reasons.map(
       r => countText(r.count, "lookup") + " · " + dnsTraffic.validationReason(r.ede)
     );
@@ -355,14 +355,21 @@ globalThis.dnsFailures = (function () {
     if (rows.length > 0) {
       const rate = (n, all) =>
         all ? `${number(n)} of ${number(all)} (${dnsInsights.percent(n, all)})` : "—";
-      details.push(
+      details.unshift(
         table(
           ["Resolver", "DS failures", "DNSKEY failures", "Names", "No reply", "Errors"],
           rows.map(r => [
             sourceName(r),
             rate(r.ds_failed, r.ds),
             rate(r.dnskey_failed, r.dnskey),
-            r.names,
+            automatic && failedChecks(r) && result.level === "warning"
+              ? check(
+                  r.names,
+                  result.level,
+                  result.text +
+                    (r.last ? " Last failed check at " + dnsTraffic.clock(r.last) + "." : "")
+                )
+              : r.names,
             r.missing,
             r.errors,
           ]),
@@ -375,7 +382,7 @@ globalThis.dnsFailures = (function () {
     }
 
     for (const r of rows) {
-      if (!r.insecure) {
+      if (!r.insecure || automatic) {
         continue;
       }
 
@@ -389,7 +396,7 @@ globalThis.dnsFailures = (function () {
     return details;
   }
 
-  function validationNotice({ insight }, { rows, heading, text, level }, automatic, partial) {
+  function validationNotice({ insight }, { rows, heading, text, level }, partial) {
     let last = 0;
 
     for (const r of rows) {
@@ -397,11 +404,7 @@ globalThis.dnsFailures = (function () {
     }
 
     const when = last ? " Last at " + new Date(last * 1000).toLocaleString() + "." : "";
-    return insight(
-      heading,
-      (automatic ? "Last hour. " : "") + text + when,
-      partial ? "info" : level
-    );
+    return insight(heading, text + when, partial ? "info" : level);
   }
 
   function validation(ui, data, automatic = false) {
@@ -423,21 +426,21 @@ globalThis.dnsFailures = (function () {
       parts.push(ui.title("DNSSEC validation"));
     }
 
-    if (result.heading) {
-      parts.push(validationNotice(ui, result, automatic, data.partial));
+    if (result.heading && !automatic) {
+      parts.push(validationNotice(ui, result, data.partial));
     }
 
     if (cached) {
       parts.push(
         insight(
-          "Check cached DNSSEC failures",
+          "Some DNSSEC failures came from cache",
           `${number(v.cached)} of ${number(v.failed)} failed lookups came from the cache. Check a fresh answer first.`,
           "info"
         )
       );
     }
 
-    const details = validationDetails(ui, v, result);
+    const details = validationDetails(ui, v, result, automatic);
     if (details.length === 0 && !heading) {
       return [];
     }
@@ -446,14 +449,8 @@ globalThis.dnsFailures = (function () {
       details.push(hint("Only part of this period is available."));
     }
 
-    if (automatic || !heading) {
-      const disclosure = more("DNSSEC checks by resolver", ...details);
-      if (automatic) {
-        parts[0].append(disclosure);
-        return parts;
-      }
-
-      return [disclosure];
+    if (!heading && !automatic) {
+      return [more("DNSSEC checks by resolver", ...details)];
     }
 
     return [...parts, ...details];
@@ -471,12 +468,17 @@ globalThis.dnsFailures = (function () {
 
       const policy = b.status.startsWith("GRAVITY") ? "Gravity blocked" : "A local rule blocked";
       const client = b.client ? " for " + b.client : "";
-      const box = ui.insight(
-        countText(b.count, "blocked " + b.type + " request") +
-          (automatic ? " in the last hour" : ""),
-        `${policy} ${b.example}${client} at ${dnsTraffic.clock(b.last)}. A validating client needs these replies.`,
-        recurring ? "warning" : "info"
-      );
+      const text = `${policy} ${b.example}${client} at ${dnsTraffic.clock(b.last)}. A validating client needs these replies.`;
+      const box = automatic
+        ? ui.table(
+            ["Record type", "Blocked in the last hour", "Last block"],
+            [[b.type, ui.check(b.count, "warning", text), dnsTraffic.clock(b.last)]]
+          )
+        : ui.insight(
+            countText(b.count, "blocked " + b.type + " request"),
+            text,
+            recurring ? "warning" : "info"
+          );
       const link = ui.element("a", "View blocked " + b.type + " requests", "small");
       const filters = { from: data.from, until: data.until, type: b.type, upstream: "blocklist" };
       link.href = document.body.dataset.webhome + "queries?" + new URLSearchParams(filters);
@@ -489,23 +491,16 @@ globalThis.dnsFailures = (function () {
 
   async function recent(snapshot, ui) {
     const until = Math.floor(snapshot.now);
-    const checks = [];
-    const context = [];
-    const params = new URLSearchParams({ from: until - 3600, until, validation: true });
-    let evidence;
     try {
-      evidence = await $.getJSON(document.body.dataset.apiurl + "/stats/dns/impact?" + params);
+      const params = new URLSearchParams({ from: until - 3600, until, validation: true });
+      const evidence = await $.getJSON(
+        document.body.dataset.apiurl + "/stats/dns/impact?" + params
+      );
+      const parts = [...blockedChecks(ui, evidence, true), ...validation(ui, evidence, true)];
+      return parts.length > 0 ? [ui.title("DNSSEC checks in the last hour"), ...parts] : [];
     } catch {
-      context.push(ui.hint("Could not load the last hour of DNSSEC checks."));
+      return [ui.hint("Could not load the last hour of DNSSEC checks.")];
     }
-
-    checks.push(...blockedChecks(ui, evidence, true));
-    const findings = validation(ui, evidence, true);
-    for (const box of findings) {
-      (box.classList.contains("dns-warning") ? checks : context).push(box);
-    }
-
-    return { checks, context };
   }
 
   return {

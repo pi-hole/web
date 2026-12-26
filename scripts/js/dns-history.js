@@ -9,7 +9,7 @@
 "use strict";
 
 // Only the visible resolver identity and aggregate counters enter browser storage.
-// Keep DNS errors and DNSSEC failures separate even for a combined recommendation.
+// Each highlighted measurement has its own baseline.
 globalThis.dnsHistory = (function () {
   const { poolName, failures, percent } = dnsInsights;
   const metrics = new Map([
@@ -114,7 +114,6 @@ globalThis.dnsHistory = (function () {
     const key = "dns-insights-history-v1-" + document.body.dataset.apiurl;
     const area = document.querySelector("#dns-history");
     let records = read(key);
-    let expanded = area.querySelector("button")?.ariaExpanded === "true";
     const write = () => {
       try {
         if (records.length > 0) {
@@ -129,20 +128,16 @@ globalThis.dnsHistory = (function () {
       }
     };
 
-    function attach(box, watch, row, pool) {
-      const name = row ? serverName(row) : pool ? poolName(pool) : "";
-      const kinds = watch === "combined" ? ["errors", "validation"] : [watch];
-      const samples = data => kinds.map(kind => sample(data, { kind, name }));
-      const initial = samples(snapshot);
-      if (initial.includes(undefined)) {
+    function attach(box, kind, row) {
+      const name = kind === "transport" ? poolName(row) : row ? serverName(row) : "";
+      const initial = sample(snapshot, { kind, name });
+      if (!initial) {
         box.append(hint("Cannot check this server on its own."));
         return;
       }
 
-      for (const entry of initial) {
-        if (records.every(r => !same(r, entry))) {
-          records.unshift(entry);
-        }
+      if (records.every(r => !same(r, initial))) {
+        records.unshift(initial);
       }
 
       const button = element(
@@ -164,20 +159,16 @@ globalThis.dnsHistory = (function () {
             return;
           }
 
-          const latest = samples(fresh);
-          if (latest.includes(undefined)) {
+          const latest = sample(fresh, initial);
+          if (!latest) {
             message.textContent = "The server list changed. Refresh and try again.";
             return;
           }
 
-          records = [...latest, ...records.filter(r => latest.every(item => !same(item, r)))].slice(
-            0,
-            20
-          );
-          expanded = true;
+          records = [latest, ...records.filter(r => !same(latest, r))].slice(0, 20);
           const stored = render(fresh);
           message.textContent = stored
-            ? "Saved. Make your change, then refresh."
+            ? "Saved. After your change, refresh."
             : "Allow local storage to save this check.";
         } catch {
           message.textContent = "Could not save. Try again.";
@@ -196,17 +187,7 @@ globalThis.dnsHistory = (function () {
 
       records = records.slice(0, 20);
       const stored = write();
-      const toggle = element("button", "Recommendation history", "btn btn-sm btn-link p-0");
-      toggle.type = "button";
       const panel = element("div", undefined, "mt-2");
-      panel.id = "dns-past-checks";
-      toggle.setAttribute("aria-controls", panel.id);
-      panel.hidden = !expanded;
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.addEventListener("click", () => {
-        panel.hidden = !panel.hidden;
-        toggle.setAttribute("aria-expanded", String(!panel.hidden));
-      });
       panel.append(
         hint(stored ? "Saved in this browser." : "This browser could not save the checks.")
       );
@@ -230,7 +211,7 @@ globalThis.dnsHistory = (function () {
         }
       });
       panel.append(clear);
-      area.append(toggle, panel);
+      area.append(element("h2", "Verification history", "h5 mt-4"), panel);
       return stored;
     }
 

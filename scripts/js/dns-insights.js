@@ -9,7 +9,7 @@
 "use strict";
 
 // Keep the analysis independent of rendering and network access. The tables
-// and recommendations use the same thresholds and the same snapshot.
+// and their explanations use the same thresholds and snapshot.
 globalThis.dnsInsights = (function () {
   const number = value => value.toLocaleString();
   const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
@@ -120,30 +120,34 @@ globalThis.dnsInsights = (function () {
   }
 
   const slowAdvice = {
-    device: "Check the load on this device.",
-    network: "Check this server and your local network.",
-    external: "Try another DNS provider.",
-    unknown: "Check this server or try another provider.",
+    device: "Check the load on the Pi-hole host and its upstreams.",
+    network: "Check the network link and load of this local server.",
+    external: "Try a faster upstream.",
+    unknown: "Check the network link, or try a faster upstream.",
   };
 
-  const slowCount = (slow, replies) =>
-    `${number(slow)} of ${number(replies)} replies took over 100 ms.`;
-
-  function dnsErrorStatus(row) {
-    if (row.consecutive) {
-      return row.consecutive > 1
-        ? `${number(row.consecutive)} errors in a row. `
-        : "The latest reply failed. ";
+  function dnsErrorAdvice(row) {
+    const errors = failures(row);
+    const streak =
+      row.consecutive > 1 ? ` The last ${number(row.consecutive)} replies were errors.` : "";
+    const counts = `${number(errors)} of ${number(row.replies)} replies were errors.${streak} `;
+    if (row.refused && row.refused >= errors / 2) {
+      return counts + "Check that the server accepts queries from Pi-hole.";
     }
 
-    // Recovery is per server. The affected name may still fail.
-    return row.recoveries ? "Later replies worked again. " : "";
+    if (row.servfail) {
+      return (
+        counts +
+        "Analyze SERVFAIL below" +
+        (row.bogus > row.refresh_bogus
+          ? ", some may also fail DNSSEC."
+          : " and check the server's log.")
+      );
+    }
+
+    return counts + "Check the server's log for the affected name.";
   }
 
-  const dnsErrorAdvice = row =>
-    row.refused && row.refused >= failures(row) / 2
-      ? "Allow Pi-hole on this server."
-      : "Check the Query Log for the failing name.";
   function pressure(resolver) {
     return (
       resolver.inserted >= 100 &&
@@ -168,15 +172,15 @@ globalThis.dnsInsights = (function () {
     // A code can be attributed to refreshes only if there is no ambiguity.
     if (row.refresh_errors && row.refresh_errors === failures(row)) {
       if (row.servfail === row.refresh_errors) {
-        return "Check the Query Log for the failing name.";
+        return "The upstream returned SERVFAIL. Check its log.";
       }
 
       if (row.refused === row.refresh_errors) {
-        return "Allow Pi-hole on this server.";
+        return "The upstream refused them. Check its access rules.";
       }
     }
 
-    return "See the Upstreams tab for details.";
+    return "The upstream returned errors. See Upstreams.";
   }
 
   const poolName = row =>
@@ -195,72 +199,17 @@ globalThis.dnsInsights = (function () {
 
   function transportFailure(row) {
     return (
-      `${number(row.failed)} of ${number(row.queries_total + row.failed)} requests failed. ` +
-      (row.timeouts ? "Check that the server is reachable." : "Check the server name and port.")
+      `${number(row.failed)} of ${number(row.queries_total + row.failed)} exchanges failed. ` +
+      (row.timeouts ? "Check the firewall." : "Check the FTL log and the DNS settings.")
     );
   }
 
   const reuseAdvice = row =>
     row.conns_dead_on_reuse
-      ? "The server or network closes idle connections."
+      ? `${number(row.conns_dead_on_reuse)} connections had closed before reuse. Usually harmless.`
       : row.conns_reaped_idle
-        ? "This is normal when queries are far apart."
-        : "The server closes connections after each reply.";
-
-  function analyze(snapshot, add) {
-    const { upstreams: rows, resolver, encryption: pools } = snapshot;
-    for (const pool of pools) {
-      transportAdvice(pool, add);
-    }
-
-    if (unansweredWarning(resolver)) {
-      add(
-        "cache",
-        "Check for missing replies",
-        `${number(resolver.unanswered)} of ${number(resolver.forwarded)} queries got no reply.`,
-        { watch: "missing" }
-      );
-    }
-
-    // Surface ongoing error streaks before less urgent timing checks.
-    for (const row of rows.toSorted((a, b) => b.consecutive - a.consecutive)) {
-      serverAdvice(row, add, snapshot);
-    }
-
-    cacheAdvice(resolver, rows, add);
-  }
-
-  function serverAdvice(row, add, snapshot) {
-    const name = serverName(row, snapshot.upstreams);
-    const checkServer = (heading, text, level, options) =>
-      add("upstream", heading + " · " + name, text, { row, level, ...options });
-    if (socketWarning(row)) {
-      checkServer(
-        "Check connectivity",
-        `${number(row.connection_errors)} connection errors. Check the server address and port.`,
-        "warning",
-        { watch: "socket" }
-      );
-    }
-
-    errorAdvice(row, checkServer);
-
-    if (slowWarning(row)) {
-      const updatesOnly = row.slow === row.refresh_slow;
-      checkServer(
-        updatesOnly ? "Slow cache updates" : "Check slow replies",
-        updatesOnly
-          ? "Clients were not affected."
-          : slowCount(row.slow, row.replies) +
-              ` The slowest took ${ms(row.max_ms)}. ` +
-              slowAdvice[serverLocation(row)],
-        updatesOnly ? "info" : "warning",
-        { watch: "slow" }
-      );
-    }
-
-    serverContext(row, checkServer, snapshot);
-  }
+        ? `${number(row.conns_reaped_idle)} idle connections were closed. This is normal.`
+        : "Few queries can explain this.";
 
   function queryFilter(snapshot, row, filter) {
     if (!filter) {
@@ -358,23 +307,53 @@ globalThis.dnsInsights = (function () {
     return count === 2 ? "Both" : "All " + number(count);
   }
 
-  // Pi-hole's own DS and DNSKEY checks are never counted as devices.
-  function requesters(internal, hiddenClients, clients) {
+  function majorityName(names, count) {
+    for (const [name, hits] of names) {
+      if (hits > count / 2) {
+        return hits === count
+          ? `All were for ${name}.`
+          : `${number(hits)} of ${number(count)} were for ${name}.`;
+      }
+    }
+  }
+
+  function querySummary({
+    count,
+    recordsFiltered,
+    internal,
+    names,
+    clients,
+    hiddenNames,
+    hiddenClients,
+  }) {
+    const parts = [
+      count < recordsFiltered
+        ? `Newest ${number(count)} of ${number(recordsFiltered)} matches`
+        : count === 1
+          ? "1 logged query"
+          : number(count) + " logged queries",
+      hiddenNames
+        ? "names hidden or incomplete"
+        : number(names.size) + (names.size === 1 ? " name" : " names"),
+    ];
+
     if (internal.length > 0) {
       const types = [...new Set(internal.map(q => q.type))].join(" and ");
-      return (
+      parts.push(
         number(internal.length) +
-        " internal " +
-        types +
-        (internal.length === 1 ? " check" : " checks")
+          " internal " +
+          types +
+          (internal.length === 1 ? " check" : " checks")
+      );
+    } else {
+      parts.push(
+        hiddenClients
+          ? "client IPs hidden or incomplete"
+          : number(clients.size) + (clients.size === 1 ? " client IP" : " client IPs")
       );
     }
 
-    if (hiddenClients) {
-      return "clients hidden";
-    }
-
-    return number(clients.size) + (clients.size === 1 ? " client" : " clients");
+    return parts;
   }
 
   function correlate({ queries, recordsFiltered }, filter) {
@@ -384,17 +363,16 @@ globalThis.dnsInsights = (function () {
     }
 
     const { names, clients, hiddenNames, hiddenClients, reverse, overlap } = queryCounts(queries);
-    const parts = [
-      count < recordsFiltered
-        ? `Newest ${number(count)} of ${number(recordsFiltered)} matches`
-        : count === 1
-          ? "1 logged query"
-          : number(count) + " logged queries",
-      hiddenNames ? "names hidden" : number(names.size) + (names.size === 1 ? " name" : " names"),
-    ];
     const internal = queries.filter(q => q.client && dnsTraffic.keyQuery(q));
-    parts.push(requesters(internal, hiddenClients, clients));
-
+    const parts = querySummary({
+      count,
+      recordsFiltered,
+      internal,
+      names,
+      clients,
+      hiddenNames,
+      hiddenClients,
+    });
     const text = [parts.join(" · ") + "."];
     if (overlap) {
       text.push(
@@ -412,17 +390,11 @@ globalThis.dnsInsights = (function () {
     }
 
     if (reverse > count / 2 && filter.get("reply") === "NXDOMAIN") {
-      text.push("Most are devices without a hostname.");
+      text.push("Often devices without a name. Check local records.");
     } else if (!hiddenNames && count > 1) {
-      for (const [name, hits] of names) {
-        if (hits > count / 2) {
-          text.push(
-            hits === count
-              ? `All were for ${name}.`
-              : `${number(hits)} of ${number(count)} were for ${name}.`
-          );
-          break;
-        }
+      const main = majorityName(names, count);
+      if (main) {
+        text.push(main);
       }
     }
 
@@ -442,59 +414,16 @@ globalThis.dnsInsights = (function () {
   function keyAdvice(ds, dnskey) {
     const types = ds && dnskey ? "DS and DNSKEY" : ds ? "DS" : "DNSKEY";
     return (
-      `Check whether the upstream blocks ${types} requests from Pi-hole. ` +
-      (ds
-        ? "Without a DS record, it must send signed proof."
-        : "Check that it returns the zone's keys and signatures.")
+      `Check whether the upstream blocks ${types} requests. ` +
+      (ds ? "An empty DS answer must be signed." : "Check the zone's keys.")
     );
-  }
-
-  // One response can carry a DNS error and fail local validation. Aggregate
-  // counters cannot establish the overlap, so never add the counts together.
-  function errorAdvice(row, show) {
-    const validation = validationWarning(row);
-    const errors = dnsWarning(row);
-    const count = failures(row);
-    if (validation && errors && row.refresh_bogus < row.bogus && row.refresh_errors < count) {
-      show(
-        "Check DNS and DNSSEC failures",
-        `${dnsErrorStatus(row)}Check the Query Log for the failing name.`,
-        "warning",
-        { filter: "dnssec=BOGUS", watch: "combined" }
-      );
-      return;
-    }
-
-    if (validation) {
-      const updatesOnly = row.refresh_bogus === row.bogus;
-      show(
-        updatesOnly ? "DNSSEC rejected cache updates" : "Investigate DNSSEC failures",
-        `${number(row.bogus)} of ${number(row.replies)} replies failed DNSSEC validation. ` +
-          (updatesOnly
-            ? "Clients were not affected."
-            : "Check the Query Log for the failing name."),
-        updatesOnly ? "info" : "warning",
-        { filter: updatesOnly ? undefined : "dnssec=BOGUS", watch: "validation" }
-      );
-    }
-
-    if (errors) {
-      const updatesOnly = count === row.refresh_errors;
-      show(
-        updatesOnly ? "Cache updates returned errors" : "Check DNS errors",
-        `${number(count)} of ${number(row.replies)} replies contained DNS errors. ` +
-          (updatesOnly ? refreshAdvice(row) : dnsErrorStatus(row) + dnsErrorAdvice(row)),
-        updatesOnly ? "info" : "warning",
-        { filter: errorFilter(row), watch: "errors" }
-      );
-    }
   }
 
   // DoH paths are private. Two resolvers can have the same visible address.
   // Never attribute one pool's successes to an ambiguous upstream.
   function parallelResult(row, snapshot) {
     const [scheme, address] = row.endpoint.split("://");
-    const fallback = "Another server likely answered first.";
+    const fallback = "Another server may have answered first.";
     if (
       !address ||
       snapshot.upstreams.some(
@@ -518,140 +447,11 @@ globalThis.dnsInsights = (function () {
     }
 
     const pool = matches[0];
-    return `The server answered ${number(pool.queries_total)} encrypted queries, but another one was faster.`;
-  }
-
-  function serverContext(row, show, snapshot) {
-    if (
-      snapshot.all_servers &&
-      row.sent >= 20 &&
-      row.replies < row.sent * 0.05 &&
-      !socketWarning(row)
-    ) {
-      show(
-        row.replies ? "Few replies selected" : "No replies selected",
-        parallelResult(row, snapshot),
-        "info"
-      );
-    }
-
-    if (repeated(row.truncated, row.replies, 0.05)) {
-      show("Large DNS replies", "If lookups fail, allow DNS over TCP in your network.", "info");
-    }
-
-    if (repeated(row.retries, row.sent, 0.05)) {
-      show(
-        "Retries add traffic",
-        `${number(row.retries)} of ${number(row.sent)} queries were retried.`,
-        "info"
-      );
-    }
-
-    if (repeated(row.nxdomain, row.replies, 0.5)) {
-      show(
-        "Many names do not exist",
-        `${number(row.nxdomain)} of ${number(row.replies)} names were not found.`,
-        "info",
-        { filter: row.nxdomain > row.refresh_nxdomain ? "reply=NXDOMAIN" : undefined }
-      );
-    }
-
-    if (repeated(row.stale, row.replies)) {
-      show(
-        "The upstream used expired records",
-        `${number(row.stale)} answers came from the server's expired cache.`,
-        "info"
-      );
-    }
-  }
-
-  function cacheAdvice(resolver, rows, add) {
-    const { cache_size: capacity, evicted } = resolver;
-    if (!capacity) {
-      add("cache", "Caching is off", "Every lookup goes to an upstream server.", { level: "info" });
-      return;
-    }
-
-    if (pressure(resolver)) {
-      add(
-        "cache",
-        "Review the cache size",
-        `${number(evicted)} records were dropped early. Try a larger cache.`,
-        { watch: "evictions" }
-      );
-    }
-
-    const count = total(rows.map(row => total(row.ttl)));
-    const brief = total(rows.map(row => row.ttl[0] + row.ttl[1]));
-    if (repeated(brief, count, 0.5)) {
-      add(
-        "cache",
-        "Short lifetimes limit reuse",
-        `${number(brief)} of ${number(count)} answers expire within 30 seconds.`,
-        { level: "info" }
-      );
-    }
-
-    const refreshes = sum(rows, "refresh_replies");
-    const short = sum(rows, "refresh_short");
-    const positive = sum(rows, "refresh_positive");
-    if (refreshes && repeated(short, positive, 0.5)) {
-      add(
-        "cache",
-        "Updates often arrive close to expiry",
-        `${number(short)} of ${number(positive)} updates expire within 30 seconds.`,
-        { level: "info" }
-      );
-    }
-  }
-
-  function transportAdvice(row, add) {
-    const name = poolName(row);
-    if (!row.active) {
-      add("encryption", "Inactive upstream · " + name, "Check its address in the DNS settings.", {
-        level: "danger",
-        pool: row,
-        watch: "transport",
-      });
-      return;
-    }
-
-    if (transportProblem(row)) {
-      add("encryption", "Check encrypted connections · " + name, transportFailure(row), {
-        pool: row,
-        watch: "transport",
-      });
-      return;
-    }
-
-    const explain = (heading, text) =>
-      add("encryption", heading + " · " + name, text, { level: "info" });
-    if (row.setup_failed >= 3) {
-      explain(
-        "Some connections needed another attempt",
-        `${number(row.setup_failed)} connections failed at first.`
-      );
-    }
-
-    if (!pooled(row)) {
-      return;
-    }
-
-    if (lowReuse(row)) {
-      explain("Few queries reused a connection", reuseAdvice(row));
-    }
-
-    const offered = row.handshakes_resumed + row.handshakes_full_fallback;
-    if (offered >= 10 && row.handshakes_full_fallback >= offered * 0.8) {
-      explain(
-        "Most saved sessions needed a full handshake",
-        `The server resumed ${number(row.handshakes_resumed)} of ${number(offered)} saved sessions.`
-      );
-    }
+    return `${number(pool.queries_total)} ${pool.transport} exchanges with this server.`;
   }
 
   return {
-    analyze,
+    parallelResult,
     correlate,
     keyAdvice,
     errorFilter,
@@ -673,9 +473,7 @@ globalThis.dnsInsights = (function () {
     socketWarning,
     serverLocation,
     slowAdvice,
-    slowCount,
     dnsErrorAdvice,
-    dnsErrorStatus,
     pressure,
     unansweredWarning,
     refreshError,

@@ -7,9 +7,25 @@
   border-top-color: var(--bs-link-color);
   font-weight: 600;
 }
+#dns-snapshot[hidden] {
+  display: none !important;
+}
 #dns-server {
   width: auto;
   max-width: min(100%, 30rem);
+}
+#dns-stats .dns-help {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+#dns-stats td .dns-help {
+  display: none;
 }
 #dns-stats .dns-metrics {
   display: grid;
@@ -167,6 +183,19 @@
   #dns-stats td {
     text-align: left;
     white-space: normal;
+  }
+  #dns-stats thead .dns-help,
+  #dns-stats td:has(.dns-help)::before {
+    display: none;
+  }
+  #dns-stats td .dns-help {
+    display: block;
+    font-size: 0.85rem;
+    color: inherit;
+    text-align: left;
+  }
+  #dns-stats td .dns-help::before {
+    content: attr(aria-label);
   }
   #dns-stats td::before {
     content: attr(data-label);

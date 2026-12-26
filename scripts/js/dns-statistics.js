@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsInvestigation:false, dnsHistory:false */
+/* global bootstrap:false, dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsInvestigation:false, dnsHistory:false */
 
 "use strict";
 
@@ -14,6 +14,7 @@ $(() => {
   const refresh = document.querySelector("#dns-refresh");
   const error = document.querySelector("#dns-error");
   let snapshot;
+  let tracking;
   const endpoint = row => dnsInsights.serverName(row, snapshot.upstreams);
   const {
     number,
@@ -30,7 +31,6 @@ $(() => {
     socketWarning,
     serverLocation,
     slowAdvice,
-    slowCount,
     pressure,
     unansweredWarning,
     refreshError,
@@ -45,7 +45,112 @@ $(() => {
 
   const age = timestamp => dnsInsights.age(timestamp, snapshot.now);
 
-  const { element, title, hint, note, metrics, check, insight, more, table } = dnsUi(queryActions);
+  const percentile = n => `At least ${n}% of replies were this fast.`;
+  const help = {
+    "Upstream replies": "Replies Pi-hole used, including cache updates.",
+    Mean: "Average reply time. A few slow replies raise it.",
+    Median: "Half of the replies were faster than this.",
+    "95th percentile": percentile(95),
+    P90: percentile(90),
+    P95: percentile(95),
+    P99: percentile(99),
+    Max: "The slowest reply.",
+    "Over 100 ms": "Share of replies slower than 100 ms.",
+    "Last reply": "Time since the latest reply.",
+    "Last duration": "How long the latest reply took.",
+    Replies: "Answers from this server, including cache updates.",
+    Sends: "Requests sent, including retries.",
+    "DNS errors": "Error replies, not counting NXDOMAIN.",
+    SERVFAIL: "The server could not complete the lookup.",
+    Refused: "The server declined the request.",
+    "Other errors": "Other error replies.",
+    NXDOMAIN: "The name does not exist. Often normal.",
+    Retries: "Extra attempts to complete a lookup.",
+    "Socket errors": "Network errors while talking to the server.",
+    Truncated: "The reply was too large and came back incomplete.",
+    "Upstream expiry": "The server answered from its own expired cache.",
+    "DNSSEC failures": "Answers Pi-hole could not verify.",
+    "Share of replies": "Share of replies that failed DNSSEC.",
+    "Failures/min": "DNSSEC failures per minute since start.",
+    "Error streak": "Errors in a row from this server.",
+    Recoveries: "How often a good reply ended an error streak.",
+    "Last good reply": "Time since the last good answer.",
+    "Cache share": "Lookups answered from the cache.",
+    "Ordinary cache": "Lookups answered from a record that was still valid.",
+    "Cache optimizer": "Answered right away while Pi-hole fetched an update.",
+    "Early evictions": "Valid records removed to make room.",
+    "Evictions per 100 inserts": "Early removals per 100 new records.",
+    "Share ≤ 30 s": "Share of replies with 30 s or less left.",
+    "Positive TTL": "Replies that can be cached for a while.",
+    "Zero TTL": "The reply cannot be cached.",
+    "Expiry signal": "The server marked its answer as expired.",
+    "DS failures": "Pi-hole could not verify a zone's link to its parent.",
+    "DNSKEY failures": "Pi-hole could not verify a zone's keys.",
+    "Reuse rate": "Share of exchanges on an already open connection.",
+    "Mean setup": "Average time to open a new encrypted connection.",
+    "Setup failures": "Connection attempts that failed.",
+    "Failed reuse": "An open connection had stopped working.",
+    "Resumption rate": "Share of new connections with a shorter handshake.",
+    Fallback: "A saved session was declined, so a full handshake followed.",
+  };
+
+  const { element, title, hint, note, metrics, check, insight, more, table } = dnsUi(
+    queryActions,
+    (box, kind, row) => tracking.attach(box, kind, row),
+    help
+  );
+
+  // One text-only tooltip for the current label, including labels on narrow screens.
+  let tooltip;
+  function hideHelp() {
+    tooltip?.hide();
+    tooltip?.dispose();
+    tooltip = undefined;
+  }
+
+  const root = document.querySelector("#dns-stats");
+  document.addEventListener("pointerdown", hideHelp);
+  for (const event of ["mouseover", "focusin", "click"]) {
+    root.addEventListener(event, e => {
+      const button = e.target.closest(".dns-help");
+      if (!button) {
+        return;
+      }
+
+      hideHelp();
+      tooltip = new bootstrap.Tooltip(button, {
+        title: button.dataset.help,
+        trigger: "manual",
+        animation: false,
+        container: "body",
+      });
+      tooltip.show();
+    });
+  }
+
+  // A focused label keeps its tooltip until focus moves or Escape is pressed.
+  root.addEventListener("mouseout", e => {
+    if (e.target.matches(".dns-help") && e.target !== document.activeElement) {
+      hideHelp();
+    }
+  });
+  root.addEventListener("focusout", e => {
+    if (e.target.matches(".dns-help")) {
+      hideHelp();
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      hideHelp();
+    }
+  });
+
+  function sectionWithTitle(label, ...contents) {
+    const section = element("section");
+    section.append(title(label), ...contents);
+    return section;
+  }
 
   // Only compare cumulative counters from the same resolver process.
   // Never subtract rolling history or the resettable cache counters.
@@ -77,7 +182,7 @@ $(() => {
     }
 
     if (!count) {
-      return " No new replies since the last refresh.";
+      return " Nothing new since refresh.";
     }
 
     if (describe) {
@@ -85,10 +190,10 @@ $(() => {
     }
 
     if (count === 1) {
-      return delta ? " The newest reply had this issue too." : " The newest reply was fine.";
+      return delta ? " Also in the latest result." : " The latest result was fine.";
     }
 
-    return ` New since the last refresh: ${number(delta)} of ${number(count)}.`;
+    return ` ${number(delta)} of ${number(count)} new since refresh.`;
   }
 
   function bars(labels, values) {
@@ -168,7 +273,7 @@ $(() => {
             " · " +
             number(point.count) +
             (point.count === 1 ? " reply" : " replies")
-          : "No replies");
+          : "No samples");
       button.setAttribute("aria-label", label);
       button.disabled = !point.count;
       if (point.count) {
@@ -198,7 +303,7 @@ $(() => {
     const plot = element("div", undefined, "dns-plot small text-body-secondary");
     plot.append(scale, chart, axis);
     const wrap = element("div", undefined, "col-lg-6");
-    wrap.append(title("Average per hour · last 24 hours"), plot, detail);
+    wrap.append(title("Hourly mean · last 24 hours"), plot, detail);
     return wrap;
   }
 
@@ -215,7 +320,7 @@ $(() => {
     distribution.append(
       title("Reply times"),
       bars(
-        ["≤ 1 ms", "1-10 ms", "10-25 ms", "25-50 ms", "50-100 ms", "100-500 ms", "> 500 ms"],
+        ["≤ 1 ms", "1–10 ms", "10–25 ms", "25–50 ms", "50–100 ms", "100–500 ms", "> 500 ms"],
         counts
       )
     );
@@ -234,112 +339,20 @@ $(() => {
       return value;
     }
 
+    const timing = `${number(row.slow)} of ${number(row.replies)} replies were slow, the slowest took ${ms(row.max_ms)}. `;
     if (row.slow === row.refresh_slow) {
-      return check(value, "info", "Only background updates were slow.");
+      return check(value, "info", timing + "All were cache updates. Clients were not affected.");
     }
 
     const recent = changeSinceRefresh(
       row,
       item => item.slow,
       item => item.replies,
-      (slow, replies) => ` New since the last refresh: ${number(slow)} of ${number(replies)} slow.`
+      (slow, replies) =>
+        ` Slow since refresh: ${number(slow)} of ${number(replies)} new ${replies === 1 ? "reply" : "replies"}.`
     );
     const advice = slowAdvice[serverLocation(row)];
-    return check(value, "warning", advice + recent);
-  }
-
-  function errorSummary(rows) {
-    const socket = rows.find(row => socketWarning(row));
-    if (socket) {
-      return insight(
-        "Cannot reach an upstream",
-        `${endpoint(socket)} · ${number(socket.connection_errors)} connection errors.`,
-        "warning"
-      );
-    }
-
-    const invalid = rows.filter(row => validationWarning(row) && row.bogus > row.refresh_bogus);
-    if (invalid.length > 0) {
-      const count = sum(invalid, "bogus");
-      const samples = sum(invalid, "replies");
-      const scope =
-        invalid.length === 1 ? endpoint(invalid[0]) : number(invalid.length) + " upstreams";
-      return insight(
-        "Some replies failed DNSSEC validation",
-        `${scope} · ${number(count)} of ${number(samples)} replies.`,
-        "warning"
-      );
-    }
-
-    const dns = rows.find(row => dnsWarning(row) && failures(row) > row.refresh_errors);
-    if (dns) {
-      return insight(
-        "An upstream returned DNS errors",
-        `${endpoint(dns)} · ${number(failures(dns))} of ${number(dns.replies)} replies.`,
-        "warning"
-      );
-    }
-  }
-
-  function timingSummary(rows, replies, lead) {
-    if (!replies) {
-      return note("No upstream replies yet.");
-    }
-
-    if (replies < 20) {
-      return insight("Still collecting data", `${number(replies)} of 20 replies so far.`);
-    }
-
-    if (lead) {
-      const location = serverLocation(lead);
-      const box = insight(
-        "Slow replies from " + endpoint(lead),
-        slowCount(lead.slow, lead.replies),
-        "warning"
-      );
-      if (location === "external") {
-        const link = element("a", "Open DNS settings", "text-reset");
-        link.href = document.body.dataset.webhome + "settings/dns#lblDNSupstreams";
-        box.lastElementChild.append(document.createTextNode(" "), link);
-      }
-
-      return box;
-    }
-
-    const slow = sum(rows, "slow");
-    const last = Math.max(...rows.map(row => row.last_at));
-    if (snapshot.now - last > 3600) {
-      return note(`Last reply ${age(last)}.`);
-    }
-
-    if (rows.some(row => slowWarning(row) || dnsWarning(row) || validationWarning(row))) {
-      return insight("Only background updates had issues", "Clients were not affected.", "info");
-    }
-
-    if (slow >= replies * 0.05) {
-      return note(slowCount(slow, replies));
-    }
-
-    const fast = slow
-      ? `${percent(replies - slow, replies)} of replies arrived within 100 ms.`
-      : `All ${number(replies)} replies arrived within 100 ms.`;
-    if (Math.max(total(rows.map(row => failures(row))), sum(rows, "bogus")) >= replies * 0.05) {
-      return insight("Replies are fast, but some lookups failed", fast, "info");
-    }
-
-    if (
-      !server.value &&
-      (unansweredWarning(snapshot.resolver) ||
-        snapshot.encryption.some(row => !row.active || transportProblem(row)))
-    ) {
-      return insight(
-        "Upstream response times look good",
-        "Check the other tabs for failed requests.",
-        "info"
-      );
-    }
-
-    return insight("Upstream response times look good", fast, "success");
+    return check(value, "warning", timing + advice + recent, { watch: ["slow", row] });
   }
 
   // One bounded request per filter and snapshot, only after an explicit click.
@@ -351,9 +364,10 @@ $(() => {
     const data = await $.getJSON(url);
     const summary = dnsInsights.correlate(data, params);
     if (
-      !params.has("dnssec") ||
+      (!params.has("dnssec") && params.get("reply") !== "SERVFAIL") ||
       !params.has("upstream") ||
-      data.queries.every(q => !(dnsTraffic.known(q.domain) && !dnsTraffic.keyQuery(q)))
+      data.queries.length === 0 ||
+      data.queries.some(q => !dnsTraffic.known(q.domain) || dnsTraffic.keyQuery(q))
     ) {
       return summary;
     }
@@ -403,7 +417,7 @@ $(() => {
           correlations.delete(key);
         }
 
-        result.textContent = "Could not read the Query Log.";
+        result.textContent = "Could not read the Query Log. Try again.";
         button.disabled = false;
       }
     });
@@ -417,9 +431,12 @@ $(() => {
     if (filters.length > 0) {
       const row = server.value ? rows[0] : undefined;
       area.append(
-        more(
+        sectionWithTitle(
           "Analyze Query Log",
-          hint("Find the names behind these replies."),
+          hint(
+            `Checks up to ${number(correlationLimit)} recent matches.` +
+              (row ? "" : " Includes all servers.")
+          ),
           ...filters.map(filter =>
             queryActions(dnsInsights.queryFilter(snapshot, row, filter), !row)
           )
@@ -431,92 +448,99 @@ $(() => {
   function dnsErrors(row) {
     const bad = failures(row);
     if (dnsWarning(row) && row.refresh_errors === bad) {
-      return check(bad, "info", "Only background updates failed.");
+      return check(bad, "info", "Only cache updates failed. Clients were not affected.");
     }
 
     return check(
       bad,
       dnsWarning(row) && "warning",
-      dnsInsights.dnsErrorStatus(row) +
-        dnsInsights.dnsErrorAdvice(row) +
-        changeSinceRefresh(row, failures, item => item.replies),
-      dnsInsights.queryFilter(snapshot, row, dnsInsights.errorFilter(row))
+      dnsInsights.dnsErrorAdvice(row) + changeSinceRefresh(row, failures, item => item.replies),
+      {
+        filter: dnsInsights.queryFilter(snapshot, row, dnsInsights.errorFilter(row)),
+        watch: ["errors", row],
+      }
     );
   }
 
   function validationFailures(row) {
+    const updates = row.refresh_bogus === row.bogus;
+    const text = updates
+      ? "Unverified cache updates were dropped. Clients were not affected."
+      : `${number(row.bogus)} of ${number(row.replies)} replies failed DNSSEC. ` +
+        (row.servfail ? "Some may also be SERVFAIL. " : "") +
+        "Analyze them below.";
     return check(
       row.bogus,
-      row.bogus >= 3 &&
-        (validationWarning(row) && row.refresh_bogus !== row.bogus ? "warning" : "info"),
-      (row.refresh_bogus === row.bogus
-        ? "Only background updates failed."
-        : "Check the Query Log for the failing name.") +
+      row.bogus >= 3 && (validationWarning(row) && !updates ? "warning" : "info"),
+      text +
         changeSinceRefresh(
           row,
           item => item.bogus,
           item => item.replies
         ),
-      row.refresh_bogus === row.bogus
-        ? undefined
-        : dnsInsights.queryFilter(snapshot, row, "dnssec=BOGUS")
+      {
+        filter: updates ? undefined : dnsInsights.queryFilter(snapshot, row, "dnssec=BOGUS"),
+        watch: ["validation", row],
+      }
     );
   }
 
-  function observations(area, boxes) {
-    if (boxes.length > 0) {
-      area.append(more("Other notes", ...boxes));
+  function replyCount(row) {
+    if (
+      !snapshot.all_servers ||
+      row.sent < 20 ||
+      row.replies >= row.sent * 0.05 ||
+      socketWarning(row)
+    ) {
+      return row.replies;
     }
+
+    return check(
+      row.replies,
+      "info",
+      `Used ${number(row.replies)} of ${number(row.sent)} sends. ` +
+        dnsInsights.parallelResult(row, snapshot)
+    );
   }
 
-  // Keep the observations in sync with the upstream selector and details switch.
-  const upstreamNotes = new Map();
-  function showUpstreamNotes() {
-    const visible = [];
-    for (const [box, row] of upstreamNotes) {
-      if (!server.value || endpoint(row) === server.value) {
-        visible.push(box);
-      }
-    }
-
-    observations(document.querySelector("#dns-latency"), visible);
+  function healthyReplies(rows, replies) {
+    return (
+      replies >= 20 &&
+      snapshot.now - Math.max(...rows.map(row => row.last_at)) <= 3600 &&
+      !unansweredWarning(snapshot.resolver) &&
+      sum(rows, "slow") < replies * 0.05 &&
+      rows.every(row => !slowWarning(row) && !failures(row) && !row.bogus && !row.connection_errors)
+    );
   }
 
   function latency() {
     const area = document.querySelector("#dns-latency");
     const rows = snapshot.upstreams.filter(row => !server.value || endpoint(row) === server.value);
     const replies = sum(rows, "replies");
-    const detailed = document.querySelector("#dns-details").checked;
-    // Focus on the server contributing the most slow replies, even if a
-    // busier, faster server masks its impact in the overall percentage.
-    const problem = errorSummary(rows);
-    const lead = problem
-      ? undefined
-      : rows
-          .filter(row => slowWarning(row) && row.slow > row.refresh_slow)
-          .toSorted((a, b) => b.slow - a.slow)[0];
-    area.replaceChildren(problem ?? timingSummary(rows, replies, lead));
+    hideHelp();
+    area.replaceChildren();
     if (rows.length === 0) {
+      area.append(note("No upstream activity yet."));
       return;
     }
 
+    let p95;
     if (replies) {
       const bins = histogram(rows, "latency");
       const max = Math.max(...rows.map(row => row.max_ms));
+      p95 = quantile(bins, 0.95, max);
       area.append(
         metrics([
           ["Upstream replies", number(replies)],
-          ["Average", ms(sum(rows, "total_ms") / replies)],
-          ["Typical", quantile(bins, 0.5, max)],
-          ["Slowest 5%", quantile(bins, 0.95, max)],
+          ["Mean", ms(sum(rows, "total_ms") / replies)],
+          ["Median", quantile(bins, 0.5, max)],
+          ["95th percentile", p95],
         ])
       );
     }
 
-    // Keep headings and values together so toggling details never shifts a
-    // value into the wrong column, including on narrow screens.
-    function topic(heading, columns, extra) {
-      const visible = Object.entries(detailed ? { ...columns, ...extra } : columns);
+    function topic(heading, columns) {
+      const visible = Object.entries(columns);
       area.append(
         title(heading),
         table(
@@ -526,87 +550,122 @@ $(() => {
       );
     }
 
-    topic(
-      "Response times",
-      {
-        Average: mean,
-        "Slowest 5%": row => quantile(row.latency, 0.95, row.max_ms),
-        Slowest: row => ms(row.replies ? row.max_ms : undefined),
-        "Over 100 ms": slowFinding,
-        "Last reply": row => age(row.last_at),
-      },
-      {
-        Typical: row => quantile(row.latency, 0.5, row.max_ms),
-        "Slowest 10%": row => quantile(row.latency, 0.9, row.max_ms),
-        "Slowest 1%": row => quantile(row.latency, 0.99, row.max_ms),
-        "Last duration": row => ms(row.replies ? row.last_ms : undefined),
-      }
-    );
+    topic("Response times", {
+      Mean: mean,
+      Median: row => quantile(row.latency, 0.5, row.max_ms),
+      P90: row => quantile(row.latency, 0.9, row.max_ms),
+      P95: row => quantile(row.latency, 0.95, row.max_ms),
+      P99: row => quantile(row.latency, 0.99, row.max_ms),
+      Max: row => ms(row.replies ? row.max_ms : undefined),
+      "Over 100 ms": slowFinding,
+    });
+    if (!replies) {
+      area.append(hint("No timed replies yet. Check Network traffic below."));
+    } else if (replies < 20) {
+      area.append(hint(`Only ${number(replies)} replies so far. Check again later.`));
+    }
+
     if (snapshot.all_servers) {
       area.append(hint("Only the reply Pi-hole uses is timed."));
     }
 
     if (replies) {
-      area.append(distributions(rows, histogram(rows, "latency")));
+      area.append(
+        hint(`95% of replies took ${p95}. Times include retries.`),
+        distributions(rows, histogram(rows, "latency"))
+      );
     }
 
-    topic(
-      "Replies",
-      {
-        Replies: row => row.replies,
-        "DNS errors": dnsErrors,
-        "Not found": row => row.nxdomain,
-        Retries: row => row.retries,
-        "Connection errors": row =>
-          check(
-            row.connection_errors,
-            row.connection_errors >= 3 && (socketWarning(row) ? "warning" : "info"),
-            socketWarning(row)
-              ? "Check the server address and port."
-              : "Some queries could not connect."
-          ),
-      },
-      {
-        Sent: row => row.sent,
-        SERVFAIL: row => row.servfail,
-        Refused: row => row.refused,
-        "Other errors": row => row.other_error,
-        Truncated: row => row.truncated,
-      }
-    );
-    if (detailed || sum(rows, "bogus")) {
-      topic(
-        "DNSSEC",
-        {
-          "DNSSEC failures": validationFailures,
-          Share: row => percent(row.bogus, row.replies),
-        },
-        {
-          Replies: row => row.replies,
-          "Per minute": row => rate(row.bogus),
-        }
+    topic("Replies", {
+      Replies: replyCount,
+      "DNS errors": dnsErrors,
+      NXDOMAIN: row =>
+        check(
+          row.nxdomain,
+          repeated(row.nxdomain, row.replies, 0.5) && "info",
+          "Normal for typos. Check local records if a local name is missing.",
+          {
+            filter:
+              row.nxdomain > row.refresh_nxdomain
+                ? dnsInsights.queryFilter(snapshot, row, "reply=NXDOMAIN")
+                : undefined,
+          }
+        ),
+      SERVFAIL: row => row.servfail,
+      Refused: row => row.refused,
+      "Other errors": row => row.other_error,
+    });
+    topic("Network traffic", {
+      Sends: row => row.sent,
+      Retries: row =>
+        check(
+          row.retries,
+          repeated(row.retries, row.sent, 0.05) && "info",
+          `${number(row.retries)} retries in ${number(row.sent)} sends. Check the network if lookups are slow.`
+        ),
+      "Socket errors": row =>
+        check(
+          row.connection_errors,
+          row.connection_errors >= 3 && (socketWarning(row) ? "warning" : "info"),
+          `${number(row.connection_errors)} socket errors in ${number(row.sent)} sends.` +
+            (socketWarning(row)
+              ? " Check the server address and port."
+              : " Check the connection if this continues."),
+          { watch: ["socket", row] }
+        ),
+      "Upstream expiry": row =>
+        check(
+          row.stale,
+          repeated(row.stale, row.replies) && "info",
+          "The upstream answered from its own expired cache. Not related to Pi-hole's cache."
+        ),
+      Truncated: row =>
+        check(
+          row.truncated,
+          repeated(row.truncated, row.replies, 0.05) && "info",
+          "Replies were too large. Check that the firewall allows DNS over TCP."
+        ),
+    });
+    topic("DNSSEC", {
+      Replies: row => row.replies,
+      "DNSSEC failures": validationFailures,
+      "Share of replies": row => percent(row.bogus, row.replies),
+      "Failures/min": row => rate(row.bogus),
+    });
+
+    if (healthyReplies(rows, replies)) {
+      area.prepend(
+        insight(
+          "Upstream replies look good",
+          `${percent(replies - sum(rows, "slow"), replies)} of replies took under 100 ms. Average ${ms(sum(rows, "total_ms") / replies)}.`,
+          "success"
+        )
+      );
+    }
+
+    topic("Recovery", {
+      "Last reply": row => age(row.last_at),
+      "Last duration": row => ms(row.replies ? row.last_ms : undefined),
+      "Error streak": row => row.consecutive,
+      Recoveries: row => row.recoveries,
+      "Last good reply": row => age(row.last_success),
+    });
+    area.append(hint("A good reply ends an error streak."));
+    const ended = sum(rows, "recoveries");
+    if (ended && !sum(rows, "consecutive")) {
+      area.append(
+        hint(
+          ended === 1
+            ? "One error streak has ended. None is active."
+            : `${number(ended)} error streaks have ended. None is active.`
+        )
       );
     }
 
     queryChecks(area, rows);
-    if (detailed) {
-      topic("Recovery", {
-        "Errors in a row": row => row.consecutive,
-        Recoveries: row => row.recoveries,
-        "Last good reply": row => age(row.last_success),
-      });
-      area.append(hint("A recovery is a good reply after errors in a row."));
-      const ended = sum(rows, "recoveries");
-      if (ended && !sum(rows, "consecutive")) {
-        area.append(hint(ended === 1 ? "The error run has ended." : "All error runs have ended."));
-      }
-    }
-
-    showUpstreamNotes();
   }
 
   function upstreams() {
-    upstreamNotes.clear();
     const chosen = server.value;
     const rows = snapshot.upstreams;
     server.replaceChildren(new Option("All upstreams", ""));
@@ -619,90 +678,30 @@ $(() => {
     latency();
   }
 
-  function cacheSummary(rows, resolver, bins) {
-    const { cache_size: capacity, inserted, evicted } = resolver;
-    if (!capacity) {
-      return insight("The DNS cache is off", "Every lookup goes to an upstream server.");
-    }
-
-    if (pressure(resolver)) {
-      return insight(
-        "The cache may be too small",
-        `${number(evicted)} records were dropped early to make room.`,
-        "warning"
-      );
-    }
-
-    if (unansweredWarning(resolver)) {
-      return insight(
-        "Missing replies",
-        `${number(resolver.unanswered)} of ${number(resolver.forwarded)} queries got no reply.`,
-        "warning"
-      );
-    }
-
-    if (resolver.optimizer >= 0 && rows.some(row => refreshError(row))) {
-      const errors = sum(rows, "refresh_errors") + sum(rows, "refresh_bogus");
-      const replies = sum(rows, "refresh_replies");
-      const type = sum(rows, "refresh_bogus")
-        ? sum(rows, "refresh_errors")
-          ? "DNS or validation errors"
-          : "DNSSEC validation errors"
-        : "DNS errors";
-      return insight(
-        "Some background updates failed",
-        `${number(errors)} of ${number(replies)} had ${type}, but clients were not affected.`,
-        "info"
-      );
-    }
-
-    const count = total(bins);
-    if (!inserted && !count) {
-      return insight("Waiting for cache activity", "Check again after some use.");
-    }
-
-    const short = bins[0] + bins[1];
-    if (count >= 20 && short >= count / 2) {
-      return insight(
-        "Short lifetimes limit cache reuse",
-        `${percent(short, count)} of answers expire within 30 seconds, so a larger cache will not help.`,
-        "info"
-      );
-    }
-
-    if (!evicted && inserted < 100) {
-      return insight("Too early to judge cache size", "Check again after a busy period.");
-    }
-
-    if (!evicted) {
-      return insight("The cache size is fine", "No records were dropped early.");
-    }
-
-    return insight(
-      "A few records were dropped early",
-      "This is normal after a burst of new names."
-    );
-  }
-
   function cacheShare() {
     const { cached, optimized, forwarded, window: seconds } = snapshot.recent;
     const considered = cached + forwarded;
     const section = element("section");
-    section.append(title("Answered from cache"));
+    section.append(title("How often did Pi-hole answer from cache?"));
     if (!considered || !seconds) {
-      section.append(hint(seconds ? "No queries yet." : "Query history is off."));
+      section.append(hint(seconds ? "No recent lookups yet." : "Query history is off."));
       return section;
     }
 
     section.append(
       metrics([
         ["Cache share", percent(cached, considered)],
-        ["From cache", number(cached - optimized)],
+        ["Ordinary cache", number(cached - optimized)],
         ["Cache optimizer", number(optimized)],
         ["Forwarded", number(forwarded)],
       ]),
-      hint(`Last ${number(seconds / 3600)} hours, without blocked queries.`)
+      hint(
+        `${number(cached)} of ${number(considered)} lookups in the last ${number(seconds / 3600)} hours came from the cache.`
+      )
     );
+    if (optimized) {
+      section.append(hint(`The cache optimizer answered ${percent(optimized, cached)} of these.`));
+    }
 
     return section;
   }
@@ -718,22 +717,23 @@ $(() => {
       check(
         short,
         row.refresh_positive >= 20 && row.refresh_short >= row.refresh_positive / 2 && "info",
-        "The upstream sets these short lifetimes."
+        `${number(row.refresh_short)} of ${number(row.refresh_positive)} updates expire within 30 seconds. This is normal.`
       ),
       check(
         row.refresh_zero,
         repeated(row.refresh_zero, count, 0.1) && "info",
-        "These answers cannot be cached."
+        `${number(row.refresh_zero)} of ${number(count)} updates cannot be cached.`
       ),
       check(
         row.refresh_expired,
         repeated(row.refresh_expired, count) && "info",
-        "The upstream answered from its own expired cache."
+        `${number(row.refresh_expired)} of ${number(count)} updates were expired answers from the upstream.`
       ),
       check(
         row.refresh_errors,
         explain && row.refresh_errors && "info",
-        refreshAdvice(row) +
+        `${number(row.refresh_errors)} of ${number(count)} updates failed. ` +
+          refreshAdvice(row) +
           changeSinceRefresh(
             row,
             item => item.refresh_errors,
@@ -743,7 +743,7 @@ $(() => {
       check(
         row.refresh_bogus,
         explain && row.refresh_bogus && "info",
-        "Pi-hole discarded updates that failed DNSSEC validation." +
+        `${number(row.refresh_bogus)} of ${number(count)} updates failed DNSSEC. Clients were not affected.` +
           changeSinceRefresh(
             row,
             item => item.refresh_bogus,
@@ -755,7 +755,7 @@ $(() => {
 
   function optimizer(rows, resolver) {
     const section = element("section");
-    section.append(title("Cache optimizer"));
+    section.append(title("What did the cache optimizer do?"));
     if (!resolver.cache_size || resolver.optimizer < 0) {
       section.append(hint("The cache optimizer is off."));
       return section;
@@ -766,22 +766,33 @@ $(() => {
     const slow = sum(rows, "refresh_slow");
     const positive = sum(rows, "refresh_positive");
     const negative = sum(rows, "refresh_nxdomain");
-    section.append(hint("Expired records are answered right away and updated in the background."));
+    const time =
+      resolver.optimizer === 0
+        ? "without an age limit"
+        : `for up to ${number(resolver.optimizer)} seconds`;
+    section.append(
+      hint(`Pi-hole answers from expired records ${time} and updates them in the background.`)
+    );
     if (!replies) {
       section.append(
-        hint(sends ? "No replies to background updates yet." : "No background updates yet.")
+        hint(sends ? `${number(sends)} updates sent, no replies yet.` : "No updates sent yet.")
       );
       return section;
     }
 
     const detail = slow
-      ? `${number(slow)} of ${number(replies)} updates took over 100 ms.`
-      : `All ${number(replies)} updates arrived within 100 ms.`;
+      ? `${number(slow)} of ${number(replies)} were slow, without affecting clients.`
+      : `All ${number(replies)} arrived within 100 ms.`;
     section.append(
-      element("p", replies === 1 ? `The update took ${ms(sum(rows, "refresh_ms"))}.` : detail)
+      element(
+        "p",
+        replies === 1
+          ? `The update took ${ms(sum(rows, "refresh_ms"))}.`
+          : `Updates averaged ${ms(sum(rows, "refresh_ms") / replies)}. ${detail}`
+      )
     );
     if (negative) {
-      section.append(hint(`${number(negative)} names were not found.`));
+      section.append(hint(`${number(negative)} said the name does not exist.`));
     }
 
     section.append(
@@ -789,21 +800,65 @@ $(() => {
         [
           "Server",
           "Replies",
-          "Cacheable",
-          "30 s or less",
-          "Not cacheable",
-          "Upstream expired",
+          "Positive TTL",
+          "≤ 30 s",
+          "Zero TTL",
+          "Expiry signal",
           "DNS errors",
           "DNSSEC failures",
         ],
         rows.filter(row => row.refresh_replies).map(row => refreshRow(row)),
-        ["Not cacheable", "Upstream expired", "DNS errors", "DNSSEC failures"]
+        ["Zero TTL", "Expiry signal", "DNS errors", "DNSSEC failures"]
       )
     );
-    if (!positive) {
+    if (positive) {
+      section.append(
+        hint(
+          `${number(positive)} of ${number(replies)} updates can be cached.` +
+            (sum(rows, "refresh_expired")
+              ? " Expiry signal: the upstream sent an expired record."
+              : "")
+        )
+      );
+    } else {
       section.append(hint("No update returned a cacheable address."));
     }
 
+    return section;
+  }
+
+  function lifetimes(rows, bins) {
+    const section = element("section");
+    const count = total(bins);
+    if (!count) {
+      return section;
+    }
+
+    function values(name, ttl) {
+      const replies = total(ttl);
+      const short = ttl[0] + ttl[1];
+      return [name, replies, ttl[0], ttl[1], replies - short, percent(short, replies)];
+    }
+
+    const short = bins[0] + bins[1];
+    const data = rows.map(row => values(endpoint(row), row.ttl));
+    if (rows.length > 1) {
+      data.push(values("All upstreams", bins));
+    }
+
+    section.append(
+      title("How long can Pi-hole reuse an address?"),
+      table(["Server", "Address replies", "0 s", "1–30 s", "Over 30 s", "Share ≤ 30 s"], data),
+      hint(
+        `${number(short)} of ${number(count)} address replies (${percent(short, count)}) expire within 30 seconds. ` +
+          "This is normal."
+      ),
+      sectionWithTitle(
+        "All address lifetimes",
+        bars(["0 s", "1–30 s", "31–60 s", "61–300 s", "301–3,600 s", "> 1 h"], bins),
+        hint("Grouped by time left before expiry.")
+      )
+    );
     return section;
   }
 
@@ -811,48 +866,56 @@ $(() => {
     const { upstreams: rows, resolver } = snapshot;
     const area = document.querySelector("#dns-cache");
     const bins = histogram(rows, "ttl");
-    const count = total(bins);
     const { cache_size: capacity, inserted, evicted } = resolver;
     const section = element("section");
     if (capacity) {
       section.append(
-        title("Cache size"),
+        title("Is the cache large enough?"),
         table(
-          ["Size", "Added", "Dropped early"],
+          ["Capacity", "Records inserted", "Early evictions", "Evictions per 100 inserts"],
           [
             [
               number(capacity) + " entries",
               inserted,
-              check(evicted, pressure(resolver) && "warning", "Try a slightly larger cache size."),
+              check(
+                evicted,
+                pressure(resolver) && "warning",
+                `${number(evicted)} valid entries were removed early. Try a larger cache in Settings > All settings.`,
+                { watch: ["evictions"] }
+              ),
+              inserted ? number((100 * evicted) / inserted) : "—",
             ],
           ]
+        ),
+        hint(
+          (pressure(resolver)
+            ? ""
+            : evicted
+              ? "A few early removals are normal. "
+              : inserted >= 100
+                ? "The cache is large enough. "
+                : "No early removals yet. ") + "Counts reset on reload."
         )
       );
+    } else {
+      section.append(hint("Caching is off. Turn it on in Settings > All settings."));
     }
 
+    const validation = element("section");
     area.replaceChildren(
-      cacheSummary(rows, resolver, bins),
       cacheShare(),
       section,
-      optimizer(rows, resolver)
+      lifetimes(rows, bins),
+      optimizer(rows, resolver),
+      validation
     );
-    if (count) {
-      area.append(
-        more(
-          "Answer lifetimes",
-          bars(["0 s", "1-30 s", "31-60 s", "61-300 s", "301-3,600 s", "> 1 h"], bins),
-          table(
-            ["Server", "Answers", "Not cacheable", "Upstream expired"],
-            rows.map(row => [endpoint(row), total(row.ttl), row.ttl[0], row.stale])
-          )
-        )
-      );
-    }
-
-    const details = more(
-      "More counters",
+    dnsFailures
+      .recent(snapshot, { element, title, hint, table, insight, check })
+      .then(parts => validation.append(...parts));
+    const details = sectionWithTitle(
+      "Resolver counters and refresh details",
       table(
-        ["UDP traffic", "Local answers", "Forwarded", "Cache optimizer", "No reply"],
+        ["UDP traffic", "Local answers", "Forwards", "Cache optimizer", "Unanswered"],
         [
           [
             "Since startup",
@@ -862,16 +925,18 @@ $(() => {
             check(
               resolver.unanswered,
               resolver.unanswered >= 3 && (unansweredWarning(resolver) ? "warning" : "info"),
-              "Check for timeouts on the Upstreams tab."
+              `No reply to ${number(resolver.unanswered)} of ${number(resolver.forwarded)} forwards. Check Upstreams and Encryption for errors.`,
+              { watch: ["missing"] }
             ),
           ],
         ]
-      )
+      ),
+      hint("These counters can overlap.")
     );
     if (rows.some(row => row.refresh_sent)) {
       details.append(
         table(
-          ["Server", "Updates sent", "Not found", "Over 100 ms", "Average"],
+          ["Server", "Refresh sends", "NXDOMAIN", "Over 100 ms", "Mean"],
           rows
             .filter(row => row.refresh_sent)
             .map(row => [
@@ -881,13 +946,12 @@ $(() => {
               row.refresh_slow,
               row.refresh_replies ? ms(row.refresh_ms / row.refresh_replies) : "—",
             ])
-        )
+        ),
+        hint("One update can serve several clients.")
       );
     }
 
-    if (unansweredWarning(resolver)) {
-      details.open = true;
-    }
+    details.append(hint("Highlights repeated problems."));
 
     area.append(details);
   }
@@ -902,7 +966,8 @@ $(() => {
           row,
           item => item.failed,
           item => item.queries_total + item.failed
-        )
+        ),
+      { watch: ["transport", row] }
     );
     return [
       poolName(row),
@@ -912,7 +977,7 @@ $(() => {
       check(
         row.setup_failed,
         !problem && row.setup_failed >= 3 && "info",
-        "A retry can still succeed."
+        `${number(row.setup_failed)} connection attempts failed. Check the FTL log.`
       ),
       check(
         pooled(row) ? percent(row.queries_reused, row.queries_total) : "Per query",
@@ -923,53 +988,11 @@ $(() => {
     ];
   }
 
-  function transportSummary(rows) {
-    const problems = rows.filter(row => transportProblem(row));
-    if (problems.length > 0) {
-      const first = problems[0];
-      return insight(
-        "Some encrypted queries failed",
-        `${poolName(first)} · ${dnsInsights.transportFailure(first)}`,
-        "warning"
-      );
-    }
-
-    if (rows.some(row => row.setup_failed >= 3)) {
-      return insight("Some connection attempts failed", "A retry can still succeed.", "info");
-    }
-
-    const successes = sum(rows, "queries_total");
-    if (!successes) {
-      return note("No encrypted queries yet.");
-    }
-
-    const failed = sum(rows, "failed");
-    if (failed) {
-      return insight(
-        "Some encrypted queries failed",
-        `${number(failed)} of ${number(failed + successes)} failed.`
-      );
-    }
-
-    const reusable = rows.filter(row => pooled(row));
-    const count = sum(reusable, "queries_total");
-    if (!count) {
-      return note(`All ${number(successes)} encrypted queries succeeded.`);
-    }
-
-    const limited = reusable.some(row => lowReuse(row));
-    return insight(
-      limited ? "Few connections are reused" : "All encrypted queries succeeded",
-      `${number(successes)} encrypted queries without failures.`,
-      limited ? "info" : undefined
-    );
-  }
-
   function encryption() {
     const area = document.querySelector("#dns-encryption");
     const pools = snapshot.encryption;
     if (pools.length === 0) {
-      area.replaceChildren(note("No encrypted upstreams are configured."));
+      area.replaceChildren(note("No encrypted upstreams configured."));
       return;
     }
 
@@ -978,26 +1001,37 @@ $(() => {
     area.replaceChildren();
     if (inactive.length > 0) {
       area.append(
-        insight(
-          inactive.length === 1
-            ? "An encrypted upstream is inactive"
-            : "Some encrypted upstreams are inactive",
-          "Pi-hole cannot use these servers.",
-          "danger"
-        ),
         table(
           ["Encrypted upstream", "Status"],
           inactive.map(row => [
             poolName(row),
-            check("Inactive", "danger", "Check its address in the DNS settings."),
+            check(
+              "Inactive",
+              "danger",
+              "Pi-hole cannot use this server. Check the FTL log and the DNS settings.",
+              { watch: ["transport", row] }
+            ),
           ])
         )
       );
       if (rows.length === 0) {
         return;
       }
-    } else {
-      area.append(transportSummary(rows));
+    }
+
+    const successes = sum(rows, "queries_total");
+    if (
+      successes &&
+      inactive.length === 0 &&
+      rows.every(row => !(row.failed || row.setup_failed || row.timeouts || lowReuse(row)))
+    ) {
+      area.prepend(
+        insight(
+          "All encrypted exchanges completed",
+          `No failures in ${number(successes)} encrypted ${successes === 1 ? "exchange" : "exchanges"}.`,
+          "success"
+        )
+      );
     }
 
     const reusable = rows.filter(row => pooled(row));
@@ -1006,20 +1040,13 @@ $(() => {
     const resumed = sum(reusable, "handshakes_resumed");
     const tickets = resumed + sum(reusable, "handshakes_full_fallback");
     area.append(
-      title("Encrypted queries"),
+      title("Did the encrypted exchange succeed?"),
       table(
-        [
-          "Server",
-          "Succeeded",
-          "Failed",
-          "Timed out",
-          "Connect failures",
-          "Reused",
-          "Connect time",
-        ],
+        ["Pool", "Successful", "Failed", "Timed out", "Setup failures", "Reuse rate", "Mean setup"],
         rows.map(row => transportRow(row)),
-        ["Timed out", "Connect failures"]
-      )
+        ["Timed out", "Setup failures"]
+      ),
+      hint("Mean setup includes the handshake.")
     );
     for (const plain of snapshot.upstreams) {
       if (plain.port !== 53 || !plain.sent) {
@@ -1029,24 +1056,26 @@ $(() => {
       const encrypted = rows.filter(row => row.host === plain.endpoint && row.queries_total);
       if (encrypted.length > 0) {
         area.append(
-          hint(`Remove the unencrypted entry for ${plain.endpoint} to always use encryption.`)
+          hint(
+            `${plain.endpoint} also got ${number(plain.sent)} unencrypted queries. Remove its plain DNS entry if unwanted.`
+          )
         );
       }
     }
 
     if (reusable.length > 0) {
       area.append(
-        title("Connection reuse"),
+        title("When does Pi-hole save a handshake?"),
         element(
           "p",
           count
-            ? `${number(reused)} of ${number(count)} queries reused an open connection.`
-            : "No DoT or DoH queries yet."
+            ? `${number(reused)} of ${number(count)} exchanges (${percent(reused, count)}) reused an open connection.`
+            : "No DoT or DoH exchanges yet."
         ),
         hint(
           tickets
-            ? `The server resumed ${number(resumed)} of ${number(tickets)} saved sessions.`
-            : "No saved sessions used yet."
+            ? `${number(resumed)} of ${number(tickets)} new connections (${percent(resumed, tickets)}) used a shorter handshake.`
+            : "No shorter handshakes yet."
         )
       );
     }
@@ -1055,28 +1084,30 @@ $(() => {
       area.append(hint("DoQ and DoH3 never reuse connections."));
     }
 
-    const details = more(
-      "Connection details",
+    const details = sectionWithTitle(
+      "Handshake and connection lifetime details",
       table(
-        ["Server", "Opened", "Reused", "New session", "Resumed", "Not resumed"],
+        ["Pool", "Opened", "Reused queries", "No ticket", "Resumed", "Fallback", "Resumption rate"],
         rows.map(row => [
           poolName(row),
           row.conns_opened,
           row.queries_reused,
           row.handshakes_fresh_cold,
           row.handshakes_resumed,
-          row.handshakes_full_fallback,
+          check(
+            row.handshakes_full_fallback,
+            row.handshakes_full_fallback >=
+              0.8 * (row.handshakes_resumed + row.handshakes_full_fallback) &&
+              row.handshakes_resumed + row.handshakes_full_fallback >= 10 &&
+              "info",
+            "Most saved sessions were declined. This is normal when they expire."
+          ),
+          percent(row.handshakes_resumed, row.handshakes_resumed + row.handshakes_full_fallback),
         ])
       ),
+      hint("A pool is the set of connections to one server."),
       table(
-        [
-          "Server",
-          "Closed",
-          "Closed when idle",
-          "Broken on reuse",
-          "Average queries",
-          "Most queries",
-        ],
+        ["Pool", "Closed", "Idle closures", "Failed reuse", "Mean queries", "Most queries"],
         rows.map(row => [
           poolName(row),
           row.sessions_closed,
@@ -1087,107 +1118,15 @@ $(() => {
             : "—",
           row.sessions_closed ? row.queries_per_session_max : "—",
         ])
-      )
+      ),
+      hint(
+        (sum(reusable, "sessions_closed")
+          ? `${number(sum(reusable, "conns_reaped_idle"))} of ${number(sum(reusable, "sessions_closed"))} connections closed when idle. `
+          : "") + "Counts cover closed connections only."
+      ),
+      hint("Highlights repeated failures.")
     );
     area.append(details);
-  }
-
-  // Rank actionable checks separately from observations that can explain a
-  // measurement. Always use all servers, even if the Upstreams tab is filtered.
-  async function recommendations() {
-    const area = document.querySelector("#dns-findings");
-    const badge = document.querySelector("#dns-count");
-    const requested = snapshot;
-    area.replaceChildren(hint("Checking DNSSEC..."));
-    badge.hidden = true;
-    const { checks, context } = await dnsFailures.recent(snapshot, {
-      element,
-      title,
-      hint,
-      table,
-      more,
-      insight,
-    });
-    if (requested !== snapshot) {
-      return;
-    }
-
-    const notes = { cache: context, encryption: [] };
-    const tracking = dnsHistory.begin(snapshot, { element, hint });
-    const rows = snapshot.upstreams;
-    function add(tab, heading, text, { row, level = "warning", filter, watch, pool } = {}) {
-      const box = insight(heading, text, level);
-      if (filter) {
-        box.append(queryActions(dnsInsights.queryFilter(snapshot, row, filter)));
-      }
-
-      if (level === "info") {
-        if (tab === "upstream") {
-          upstreamNotes.set(box, row);
-        } else {
-          notes[tab].push(box);
-        }
-
-        return;
-      }
-
-      const button = element(
-        "button",
-        row
-          ? "View this upstream"
-          : "View " + document.querySelector("#" + tab + "-tab").textContent,
-        "btn btn-link btn-sm p-0 mt-1 text-reset"
-      );
-      button.type = "button";
-      button.addEventListener("click", () => {
-        if (row) {
-          server.value = endpoint(row);
-          latency();
-        }
-
-        const target = document.querySelector("#" + tab + "-tab");
-        target.click();
-        target.focus();
-      });
-      box.append(button);
-      if (watch) {
-        tracking.attach(box, watch, row, pool);
-      }
-
-      if (level === "danger") {
-        checks.unshift(box);
-      } else {
-        checks.push(box);
-      }
-    }
-
-    dnsInsights.analyze(snapshot, add);
-    tracking.render();
-    badge.hidden = checks.length === 0;
-    badge.textContent = number(checks.length);
-    area.replaceChildren();
-    if (checks.length > 0) {
-      area.append(
-        title(
-          checks.length === 1 ? "One thing to check" : number(checks.length) + " things to check"
-        ),
-        ...checks
-      );
-    } else {
-      const latest = Math.max(0, ...rows.map(row => row.last_at));
-      const replies = sum(rows, "replies");
-      if (replies < 20) {
-        area.append(note("Not enough traffic to judge yet."));
-      } else if (snapshot.now - latest > 3600) {
-        area.append(note(`Last upstream reply ${age(latest)}.`));
-      } else {
-        area.append(insight("No changes recommended", "No problems found.", "success"));
-      }
-    }
-
-    showUpstreamNotes();
-    observations(document.querySelector("#dns-cache"), notes.cache);
-    observations(document.querySelector("#dns-encryption"), notes.encryption);
   }
 
   let analysisMounted = false;
@@ -1196,13 +1135,6 @@ $(() => {
     refresh.querySelector("i").classList.add("fa-spin");
     $.getJSON(document.body.dataset.apiurl + "/stats/dns")
       .done(data => {
-        if (!data.recent) {
-          error.hidden = false;
-          error.textContent = "This page needs a newer FTL version.";
-          document.querySelector("#dns-updated").textContent = "Update required";
-          return;
-        }
-
         previous =
           snapshot &&
           data.uptime >= snapshot.uptime &&
@@ -1212,10 +1144,11 @@ $(() => {
         correlations.clear();
         snapshot = data;
         error.hidden = true;
+        tracking = dnsHistory.begin(snapshot, { element, hint });
         upstreams();
         cache();
         encryption();
-        recommendations();
+        tracking.render();
         // Mount once so a refresh keeps a finished analysis.
         if (!analysisMounted) {
           dnsInvestigation.mount({ element, title, hint, table, metrics, more, insight }, data);
@@ -1246,7 +1179,28 @@ $(() => {
       });
   }
 
-  document.querySelector("#dns-details").addEventListener("change", latency);
+  // Each tab has its own URL, e.g., dns/insights#traffic.
+  const traffic = document.querySelector("#traffic-tab");
+  const tabs = [...root.querySelectorAll('[role="tab"]')];
+  const openTab = () => {
+    const tab = tabs.find(item => "#" + item.id.slice(0, -4) === location.hash) ?? tabs[0];
+    bootstrap.Tab.getOrCreateInstance(tab).show();
+  };
+
+  for (const tab of tabs) {
+    tab.addEventListener("shown.bs.tab", () => {
+      hideHelp();
+      // The refresh and the verification history belong to the measurement tabs.
+      const analyzing = tab === traffic;
+      document.querySelector("#dns-history").hidden = analyzing;
+      document.querySelector("#dns-snapshot").hidden = analyzing;
+      const hash = tab === tabs[0] ? "" : "#" + tab.id.slice(0, -4);
+      history.replaceState(null, "", location.pathname + location.search + hash);
+    });
+  }
+
+  addEventListener("hashchange", openTab);
+  openTab();
   server.addEventListener("change", latency);
   refresh.addEventListener("click", update);
   update();

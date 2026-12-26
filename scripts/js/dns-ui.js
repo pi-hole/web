@@ -9,7 +9,7 @@
 "use strict";
 
 // Only the upstream tables offer Query Log drill-downs.
-globalThis.dnsUi = function (queryActions) {
+globalThis.dnsUi = function (queryActions, verify, help = {}) {
   const { number } = dnsInsights;
 
   function element(tag, text, className) {
@@ -29,11 +29,25 @@ globalThis.dnsUi = function (queryActions) {
   const hint = text => element("p", text, "text-body-secondary small mb-2");
   const note = text => element("p", text, "dns-note");
 
+  function labelFor(label, mobile = false) {
+    if (!Object.hasOwn(help, label)) {
+      return element("span", label);
+    }
+
+    const button = element("button", mobile ? undefined : label, "dns-help");
+    button.type = "button";
+    button.setAttribute("aria-label", label);
+    button.dataset.help = help[label];
+    return button;
+  }
+
   function metrics(items) {
     const grid = element("div", undefined, "dns-metrics");
     for (const [label, value] of items) {
       const cell = element("div");
-      cell.append(element("span", label, "small text-body-secondary"), element("strong", value));
+      const name = labelFor(label);
+      name.classList.add("small", "text-body-secondary");
+      cell.append(name, element("strong", value));
       grid.append(cell);
     }
 
@@ -51,8 +65,8 @@ globalThis.dnsUi = function (queryActions) {
     warning: { symbol: "!", label: "Check" },
     danger: { symbol: "×", label: "Unavailable" },
   };
-  const check = (value, level, explanation, filter) =>
-    level ? { value, level, explanation, filter } : value;
+  const check = (value, level, explanation, options) =>
+    level ? { value, level, explanation, ...options } : value;
   function marker(level) {
     const symbol = element("span", levels[level].symbol, "dns-marker dns-" + level);
     symbol.setAttribute("aria-hidden", "true");
@@ -94,7 +108,8 @@ globalThis.dnsUi = function (queryActions) {
         continue;
       }
 
-      const th = element("th", label);
+      const th = element("th");
+      th.append(labelFor(label));
       th.scope = "col";
       header.append(th);
     }
@@ -129,10 +144,18 @@ globalThis.dnsUi = function (queryActions) {
             finding.append(queryActions(item.filter));
           }
 
+          if (item.watch && level !== "info" && verify) {
+            verify(finding, ...item.watch);
+          }
+
           findings.append(finding);
           cell.classList.add("dns-flag", "dns-" + level);
           cell.setAttribute("aria-describedby", finding.id);
           cell.prepend(marker(level));
+        }
+
+        if (Object.hasOwn(help, headers[i])) {
+          cell.prepend(labelFor(headers[i], true));
         }
       }
 
