@@ -251,7 +251,9 @@ globalThis.dnsInsights = (function () {
         updatesOnly ? "Slow cache updates" : "Check slow replies",
         updatesOnly
           ? "Clients were not affected."
-          : slowCount(row.slow, row.replies) + " " + slowAdvice[serverLocation(row)],
+          : slowCount(row.slow, row.replies) +
+              ` The slowest took ${ms(row.max_ms)}. ` +
+              slowAdvice[serverLocation(row)],
         updatesOnly ? "info" : "warning",
         { watch: "slow" }
       );
