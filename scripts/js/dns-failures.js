@@ -218,9 +218,13 @@ globalThis.dnsFailures = (function () {
       });
       const [page] = await Promise.all([failures(range, data), ...requests]);
       const results = groups(page.rows, config);
-      const parts = [heading, hint("Grouped by likely cause.")];
+      const parts = [heading];
+      if (results.length > 0) {
+        parts.push(hint("Grouped by likely cause."));
+      }
+
       const evidence = data.clients?.validation;
-      if (evidence) {
+      if (evidence && (evidence.servfail || evidence.refused || evidence.nxdomain)) {
         parts.push(
           hint(
             `${number(evidence.servfail)} SERVFAIL, ${number(evidence.refused)} REFUSED, ${number(evidence.nxdomain)} not found.`

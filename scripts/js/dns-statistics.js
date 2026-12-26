@@ -516,9 +516,10 @@ $(() => {
     } else if (!saved.enabled) {
       label.textContent = "Hourly history is off, so these figures reset when FTL restarts.";
     } else {
-      label.textContent = saved.restored
-        ? "Includes hourly data from before the last restart."
-        : "Hourly data is kept when FTL restarts.";
+      label.textContent =
+        (saved.restored
+          ? "Includes hourly data from before the last FTL restart."
+          : "Hourly data is kept when FTL restarts.") + " Live counters start over.";
     }
   }
 
@@ -631,7 +632,7 @@ $(() => {
       area.append(hint(`95% of replies took ${p95}. Times include retries.`));
     }
 
-    if (replies && !snapshot.insights?.restored) {
+    if (replies && !snapshot.insights.restored) {
       area.append(distributions(rows, histogram(rows, "latency")));
     }
 
@@ -722,7 +723,7 @@ $(() => {
     }
 
     queryChecks(area, rows);
-    if (snapshot.insights?.restored && !upstreamHistory(area, rows) && replies) {
+    if (snapshot.insights.restored && !upstreamHistory(area, rows) && replies) {
       area.append(distributions(rows, histogram(rows, "latency")));
     }
   }
@@ -744,7 +745,7 @@ $(() => {
     const { cached, optimized, forwarded, window: seconds } = snapshot.recent;
     const considered = cached + forwarded;
     const section = element("section");
-    section.append(title("How often did Pi-hole answer from cache?"));
+    section.append(title("Cache hits"));
     if (!considered || !seconds) {
       section.append(hint(seconds ? "No recent lookups yet." : "Query history is off."));
       return section;
@@ -817,7 +818,7 @@ $(() => {
 
   function optimizer(rows, resolver) {
     const section = element("section");
-    section.append(title("What did the cache optimizer do since startup?"));
+    section.append(title("Cache optimizer since startup"));
     if (!resolver.cache_size || resolver.optimizer < 0) {
       section.append(hint("The cache optimizer is off."));
       return section;
@@ -897,7 +898,7 @@ $(() => {
       const compared = sum(samples, "refresh_compared");
       const changed = sum(samples, "refresh_changed");
       section.append(
-        title("Did the addresses change on refresh?" + suffix),
+        title("Address changes on refresh" + suffix),
         table(
           ["Server", "Compared", "Unchanged", "Changed", "Share changed"],
           samples.map(row => [
@@ -941,14 +942,14 @@ $(() => {
     }
 
     section.append(
-      title("How long can Pi-hole reuse an address?" + suffix),
+      title("Address lifetimes" + suffix),
       table(["Server", "Address replies", "0 s", "1–30 s", "Over 30 s", "Share ≤ 30 s"], data),
       hint(
         `${number(short)} of ${number(count)} address replies (${percent(short, count)}) expire within 30 seconds. ` +
           "This is normal."
       ),
       sectionWithTitle(
-        "All address lifetimes",
+        "Remaining time to live (TTL)",
         bars(["0 s", "1–30 s", "31–60 s", "61–300 s", "301–3,600 s", "> 1 h"], bins),
         hint("Grouped by time left before expiry.")
       )
@@ -968,7 +969,7 @@ $(() => {
     const section = element("section");
     if (capacity) {
       section.append(
-        title("Is the cache large enough?"),
+        title("Cache size"),
         table(
           ["Capacity", "Records inserted", "Early evictions", "Evictions per 100 inserts"],
           [
@@ -1049,8 +1050,6 @@ $(() => {
         hint("One update can serve several clients.")
       );
     }
-
-    details.append(hint("Highlights repeated problems."));
 
     area.append(details);
   }
@@ -1163,7 +1162,7 @@ $(() => {
     const resumed = sum(reusable, "handshakes_resumed");
     const tickets = resumed + sum(reusable, "handshakes_full_fallback");
     area.append(
-      title("Did the encrypted exchange succeed since startup?"),
+      title("Encrypted queries since startup"),
       table(
         ["Pool", "Successful", "Failed", "Timed out", "Setup failures", "Reuse rate", "Mean setup"],
         rows.map(row => transportRow(row)),
@@ -1246,8 +1245,7 @@ $(() => {
         (sum(reusable, "sessions_closed")
           ? `${number(sum(reusable, "conns_reaped_idle"))} of ${number(sum(reusable, "sessions_closed"))} connections closed when idle. `
           : "") + "Counts cover closed connections only."
-      ),
-      hint("Highlights repeated failures.")
+      )
     );
     area.append(details);
     encryptionHistory(area);

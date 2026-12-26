@@ -32,11 +32,6 @@ globalThis.dnsInsights = (function () {
 
     const seconds = Math.max(0, now - timestamp);
     if (seconds < 1) {
-      // Older FTL snapshots only provided whole Unix seconds.
-      if (Number.isSafeInteger(timestamp) && Number.isSafeInteger(now)) {
-        return "<1 s ago";
-      }
-
       const elapsed = Math.floor(seconds * 1000 + 0.0005);
       return elapsed < 1 ? "<1 ms ago" : number(Math.min(elapsed, 999)) + " ms ago";
     }

@@ -21,10 +21,6 @@ globalThis.dnsTraffic = (function () {
   const slow = q => timed(q) && q.reply.time > 0.1;
   const failed = q => ["REFUSED", "SERVFAIL"].includes(q.reply.type) || q.dnssec === "BOGUS";
   const keyQuery = q => q.client.ip === "::" && ["DS", "DNSKEY"].includes(q.type);
-  const lookup = q =>
-    remote(q) &&
-    ["A", "AAAA", "HTTPS"].includes(q.type) &&
-    ["CACHE", "CACHE_STALE", "FORWARDED"].includes(q.status);
   const keyFor = q => JSON.stringify([q.domain.toLowerCase(), q.type, q.client.ip]);
   const median = values => {
     const sorted = values.toSorted((a, b) => a - b);
@@ -85,31 +81,6 @@ globalThis.dnsTraffic = (function () {
     }
 
     return Array.from(groups, ([, items]) => items);
-  }
-
-  function impact(rows) {
-    const lookups = rows.filter(q => lookup(q));
-    const replies = lookups.filter(q => timed(q));
-    const times = replies.map(q => q.reply.time * 1000).toSorted((a, b) => a - b);
-    return {
-      count: replies.length,
-      slow: replies.filter(q => slow(q)).length,
-      failed: lookups.filter(q => failed(q)).length,
-      cached: replies.filter(q => q.status !== "FORWARDED").length,
-      optimized: replies.filter(q => q.status === "CACHE_STALE").length,
-      pending: lookups.filter(q => !completed(q)).length,
-      p95: times[Math.ceil(times.length * 0.95) - 1] ?? null,
-    };
-  }
-
-  function byClient(rows) {
-    return group(
-      rows.filter(q => lookup(q)),
-      q => q.client.ip
-    )
-      .map(items => ({ ip: items[0].client.ip, ...impact(items) }))
-      .filter(item => item.slow || item.failed || item.pending)
-      .toSorted((a, b) => b.failed - a.failed || b.pending - a.pending || b.slow - a.slow);
   }
 
   // A candidate dependency must have the same DNS suffix, label by label,
@@ -306,8 +277,6 @@ globalThis.dnsTraffic = (function () {
     validationReason,
     relatedFailures,
     read,
-    impact,
-    byClient,
     dependencies,
     cadence,
     incidents,

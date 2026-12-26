@@ -23,6 +23,7 @@ globalThis.dnsInvestigation = (function () {
     return link;
   }
 
+  // Use the entire interval for totals. Only examples are sampled.
   async function measure(range) {
     const result = await $.getJSON(
       document.body.dataset.apiurl + "/stats/dns/impact?" + new URLSearchParams(range)
@@ -35,14 +36,22 @@ globalThis.dnsInvestigation = (function () {
   }
 
   function coverage(current) {
-    return current.partial
-      ? "Only part of this period is in the Query Log."
-      : `Based on ${number(current.records)} Query Log entries.`;
+    if (current.records === 0) {
+      return "No Query Log entries for this period.";
+    }
+
+    return `Based on ${number(current.records)} Query Log ${current.records === 1 ? "entry" : "entries"}.`;
   }
 
   function clientShift(before, now) {
     if (before.partial || now.partial) {
-      return "Not enough history to compare. Try a shorter period.";
+      const missing =
+        before.partial && now.partial
+          ? "both periods"
+          : before.partial
+            ? "the earlier period"
+            : "the current period";
+      return `The Query Log is incomplete for ${missing}. Try a shorter period.`;
     }
 
     if (Math.min(before.count, now.count) < 20) {
@@ -257,9 +266,8 @@ globalThis.dnsInvestigation = (function () {
     const { element, hint, metrics, title, table, sectionWithTitle } = ui;
     const current = data.clients;
     const prior = previous;
-    const clients = current.clients ? [] : dnsTraffic.byClient(data.rows);
     const parts = [
-      title("Client experience"),
+      title("Client lookup times"),
       hint(coverage(current)),
       hint(clientShift(prior, current)),
     ];
@@ -283,35 +291,16 @@ globalThis.dnsInvestigation = (function () {
       parts.push(hint("No client lookups to analyze."));
     }
 
-    if (current.clients) {
-      if (current.count) {
-        parts.push(...dnsDiagnostics.paths(ui, current));
-      }
-
-      parts.push(
-        ...dnsDiagnostics.devices(ui, current, range, { select: data.select, link: logLink })
-      );
-    }
-
-    if (clients.length > 0) {
-      parts.push(
-        sectionWithTitle(
-          "Affected clients",
-          ...(data.partial ? [hint(`From the newest ${number(data.rows.length)} entries.`)] : []),
-          table(
-            ["Client", "Lookups", "Slow", "Failed", "No reply"],
-            clients.slice(0, 10).map(c => [c.ip, c.count, c.slow, c.failed, c.pending])
-          ),
-          ...clients.slice(0, 10).map(c => logLink(c.ip, { ...range, client_ip: c.ip }))
-        )
-      );
+    if (current.count) {
+      parts.push(hint("Address lookups from other devices."), ...dnsDiagnostics.paths(ui, current));
     }
 
     parts.push(
+      ...dnsDiagnostics.devices(ui, current, range, { select: data.select, link: logLink }),
       sectionWithTitle(
         "Compared with the period before",
         table(["Client lookups", "Earlier", "Current"], clientRows(prior, current)),
-        hint(coverage(prior))
+        hint(`${stamp(2 * range.from - range.until)} to ${stamp(range.from)}. ${coverage(prior)}`)
       )
     );
     return parts;
@@ -430,11 +419,9 @@ globalThis.dnsInvestigation = (function () {
     return [
       ...dnsFailures.validation(ui, data.clients),
       ...dnsFailures.blockedChecks(ui, data.clients),
-      ...(data.clients.clients ? await dnsDiagnostics.evidence(ui, range, data, logLink) : []),
+      ...(await dnsDiagnostics.evidence(ui, range, data, logLink)),
       ...clientImpact(ui, data, data.prior, range),
-      ...(data.clients.clients
-        ? await dnsFailures.render(ui, range, data, { rules, link: logLink })
-        : []),
+      ...(await dnsFailures.render(ui, range, data, { rules, link: logLink })),
       ui.title("Recurring problems"),
       ui.hint("Problems that repeat for the same client and name."),
       ...incidents(ui, forwarded, range, rules ?? []),
@@ -653,9 +640,8 @@ globalThis.dnsInvestigation = (function () {
         }
 
         const range = { from, until, ...scope };
-        const prior =
-          mode === "inspect" ? await measure({ ...periods.previous, ...scope }) : undefined;
-        const data = mode === "inspect" ? await read(range) : undefined;
+        const prior = inspectClients ? await measure({ ...periods.previous, ...scope }) : undefined;
+        const data = inspectClients ? await read(range) : undefined;
         const clients = await measure(
           inspectClients ? { ...range, clients: true, validation: true } : range
         );
