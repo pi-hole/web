@@ -47,6 +47,7 @@
 }
 #dns-stats .dns-bars {
   display: grid;
+  margin-block: 1rem;
   grid-template-columns: max-content 1fr max-content;
   gap: 0.45rem 0.85rem;
   align-items: center;
@@ -258,9 +259,6 @@
 }
 #dns-stats .dns-more[open] summary {
   margin-bottom: 0.7rem;
-}
-#dns-stats .dns-bars {
-  margin-block: 1rem;
 }
 #dns-stats .dns-metrics + p {
   margin-top: 0.65rem;
