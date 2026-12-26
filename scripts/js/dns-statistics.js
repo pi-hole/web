@@ -94,7 +94,7 @@ $(() => {
     Fallback: "A saved session was declined, so a full handshake followed.",
   };
 
-  const { element, title, hint, note, metrics, check, insight, more, table } = dnsUi(
+  const { sectionWithTitle, element, title, hint, note, metrics, check, insight, table } = dnsUi(
     queryActions,
     (box, kind, row) => tracking.attach(box, kind, row),
     help
@@ -145,12 +145,6 @@ $(() => {
       hideHelp();
     }
   });
-
-  function sectionWithTitle(label, ...contents) {
-    const section = element("section");
-    section.append(title(label), ...contents);
-    return section;
-  }
 
   // Only compare cumulative counters from the same resolver process.
   // Never subtract rolling history or the resettable cache counters.
@@ -1151,7 +1145,10 @@ $(() => {
         tracking.render();
         // Mount once so a refresh keeps a finished analysis.
         if (!analysisMounted) {
-          dnsInvestigation.mount({ element, title, hint, table, metrics, more, insight }, data);
+          dnsInvestigation.mount(
+            { element, title, hint, table, metrics, insight, sectionWithTitle },
+            data
+          );
           analysisMounted = true;
         }
 

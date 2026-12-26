@@ -254,7 +254,7 @@ globalThis.dnsInvestigation = (function () {
   }
 
   function clientImpact(ui, data, previous, range) {
-    const { element, hint, metrics, title, table, more } = ui;
+    const { element, hint, metrics, title, table, sectionWithTitle } = ui;
     const current = data.clients;
     const prior = previous;
     const clients = current.clients ? [] : dnsTraffic.byClient(data.rows);
@@ -295,7 +295,7 @@ globalThis.dnsInvestigation = (function () {
 
     if (clients.length > 0) {
       parts.push(
-        more(
+        sectionWithTitle(
           "Affected clients",
           ...(data.partial ? [hint(`From the newest ${number(data.rows.length)} entries.`)] : []),
           table(
@@ -308,7 +308,7 @@ globalThis.dnsInvestigation = (function () {
     }
 
     parts.push(
-      more(
+      sectionWithTitle(
         "Compared with the period before",
         table(["Client lookups", "Earlier", "Current"], clientRows(prior, current)),
         hint(coverage(prior))
@@ -438,8 +438,8 @@ globalThis.dnsInvestigation = (function () {
       ui.title("Recurring problems"),
       ui.hint("Problems that repeat for the same client and name."),
       ...incidents(ui, forwarded, range, rules ?? []),
-      ui.more("Timeline", ...timeline(ui, forwarded, range)),
-      ...(context.length > 0 ? [ui.more("More details", ...context)] : []),
+      ui.sectionWithTitle("Timeline", ...timeline(ui, forwarded, range)),
+      ...(context.length > 0 ? [ui.sectionWithTitle("More details", ...context)] : []),
     ];
   }
 

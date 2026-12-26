@@ -88,10 +88,10 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     return box;
   }
 
-  function more(label, ...contents) {
-    const details = element("details", undefined, "dns-more");
-    details.append(element("summary", label), ...contents);
-    return details;
+  function sectionWithTitle(label, ...contents) {
+    const section = element("section");
+    section.append(title(label), ...contents);
+    return section;
   }
 
   function table(headers, rows, optional = []) {
@@ -173,5 +173,5 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     return panel;
   }
 
-  return { element, title, hint, note, metrics, check, insight, more, table };
+  return { element, title, hint, note, metrics, check, insight, sectionWithTitle, table };
 };

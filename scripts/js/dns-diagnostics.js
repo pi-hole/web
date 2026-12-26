@@ -198,7 +198,7 @@ globalThis.dnsDiagnostics = (function () {
   }
 
   function devices(ui, m, range, { select, link }) {
-    const { element, table, more } = ui;
+    const { element, table, sectionWithTitle } = ui;
     const parts = [];
     const sorted = m.clients.toSorted(
       (a, b) => b.failed - a.failed || b.pending - a.pending || b.slow - a.slow || b.count - a.count
@@ -237,7 +237,7 @@ globalThis.dnsDiagnostics = (function () {
     if (!range.client_ip && sorted.length > 0) {
       const top = sorted.slice(0, 10);
       parts.push(
-        more(
+        sectionWithTitle(
           "Affected clients",
           table(
             ["Client", "Timed", "Slow", "Failed", "No reply", "Blocked"],
@@ -251,7 +251,7 @@ globalThis.dnsDiagnostics = (function () {
     return parts;
   }
 
-  async function nearby({ more, hint, table }, range, rows, link) {
+  async function nearby({ sectionWithTitle, hint, table }, range, rows, link) {
     const anchor =
       rows.findLast(
         q => (q.type === "A" || q.type === "AAAA") && dnsTraffic.visible(q.client.ip)
@@ -297,7 +297,11 @@ globalThis.dnsDiagnostics = (function () {
     }
 
     return [
-      more("Nearby queries on this device", ...items, link("View surrounding queries", scope)),
+      sectionWithTitle(
+        "Nearby queries on this device",
+        ...items,
+        link("View surrounding queries", scope)
+      ),
     ];
   }
 

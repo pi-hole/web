@@ -276,19 +276,6 @@
 #dns-stats .dns-findings .dns-marker {
   margin-inline-start: -1.5rem;
 }
-#dns-stats .dns-more {
-  margin-top: 1rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid var(--bs-border-color);
-}
-#dns-stats .dns-more summary {
-  font-weight: 600;
-  color: var(--bs-link-color);
-  padding-block: 0.15rem;
-}
-#dns-stats .dns-more[open] summary {
-  margin-bottom: 0.7rem;
-}
 #dns-stats .dns-metrics + p {
   margin-top: 0.65rem;
 }

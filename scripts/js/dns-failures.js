@@ -204,7 +204,7 @@ globalThis.dnsFailures = (function () {
   }
 
   async function render(ui, range, data, { rules, link }) {
-    const { title, hint, more } = ui;
+    const { title, hint, sectionWithTitle } = ui;
     const heading = title("Recent DNS failures");
     try {
       const config = { revServers: rules };
@@ -238,7 +238,7 @@ globalThis.dnsFailures = (function () {
 
       for (const { reason, items } of results) {
         const entries = examples(items, range, link, ui);
-        parts.push(more(reason + " · " + number(items.length), ...entries));
+        parts.push(sectionWithTitle(reason + " · " + number(items.length), ...entries));
       }
 
       return parts;
@@ -413,7 +413,7 @@ globalThis.dnsFailures = (function () {
       return [];
     }
 
-    const { hint, insight, more } = ui;
+    const { hint, insight, sectionWithTitle } = ui;
     const result = diagnosis(v);
     const { heading, level } = result;
     const cached = v.cached >= 3 && v.cached > v.failed / 2;
@@ -450,7 +450,7 @@ globalThis.dnsFailures = (function () {
     }
 
     if (!heading && !automatic) {
-      return [more("DNSSEC checks by resolver", ...details)];
+      return [sectionWithTitle("DNSSEC checks by resolver", ...details)];
     }
 
     return [...parts, ...details];
