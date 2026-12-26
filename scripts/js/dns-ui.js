@@ -1,0 +1,177 @@
+/* Pi-hole: A black hole for Internet advertisements
+ *  (c) 2026 Pi-hole, LLC (https://pi-hole.net)
+ *  Network-wide ad blocking via your own hardware.
+ *
+ *  This file is copyright under the latest version of the EUPL.
+ *  Please see LICENSE file for your rights under this license. */
+
+/* global dnsInsights:false */
+"use strict";
+
+// Only the upstream tables offer Query Log drill-downs.
+globalThis.dnsUi = function (queryActions, verify, help = {}) {
+  const { number } = dnsInsights;
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) {
+      node.textContent = text;
+    }
+
+    if (className) {
+      node.className = className;
+    }
+
+    return node;
+  }
+
+  const title = text => element("h2", text, "h5 mt-4 mb-2");
+  const hint = text => element("p", text, "text-body-secondary small mb-2");
+  const note = text => element("p", text, "dns-note");
+
+  function labelFor(label, mobile = false) {
+    if (!Object.hasOwn(help, label)) {
+      return element("span", label);
+    }
+
+    const button = element("button", mobile ? undefined : label, "dns-help");
+    button.type = "button";
+    button.setAttribute("aria-label", label);
+    button.dataset.help = help[label];
+    return button;
+  }
+
+  function metrics(items) {
+    const grid = element("div", undefined, "dns-metrics");
+    for (const [label, value] of items) {
+      const cell = element("div");
+      const name = labelFor(label);
+      name.classList.add("small", "text-body-secondary");
+      cell.append(name, element("strong", value));
+      grid.append(cell);
+    }
+
+    return grid;
+  }
+
+  // A highlighted value always has a matching, visible explanation.
+  // Never infer a timeout from an unselected response.
+  let findingId = 0;
+  // Observations explain behavior. Reserve warnings for checks the operator
+  // can perform, and errors for a confirmed unavailable component.
+  const levels = {
+    success: { symbol: "✓", label: "Good" },
+    info: { symbol: "i", label: "Info" },
+    warning: { symbol: "!", label: "Check" },
+    danger: { symbol: "×", label: "Unavailable" },
+  };
+  const check = (value, level, explanation, options) =>
+    level ? { value, level, explanation, ...options } : value;
+  function marker(level) {
+    const symbol = element("span", levels[level].symbol, "dns-marker dns-" + level);
+    symbol.setAttribute("aria-hidden", "true");
+    return symbol;
+  }
+
+  function insight(heading, text, level) {
+    const box = element("div", undefined, "dns-note");
+    const titleText = element("strong", heading);
+    if (level) {
+      box.classList.add("dns-" + level);
+      titleText.prepend(
+        marker(level),
+        element("span", levels[level].label + ". ", "visually-hidden")
+      );
+    }
+
+    box.append(titleText, element("div", text));
+    return box;
+  }
+
+  function sectionWithTitle(label, ...contents) {
+    const section = element("section");
+    section.append(title(label), ...contents);
+    return section;
+  }
+
+  function table(headers, rows, optional = []) {
+    const panel = element("div");
+    const wrap = element("div", undefined, "table-responsive");
+    const grid = element("table", undefined, "table table-hover align-middle mb-2");
+    const header = grid.createTHead().insertRow();
+    // Hide optional columns when every value is zero.
+    const empty = new Set(
+      optional.filter(label => rows.every(row => row[headers.indexOf(label)] === 0))
+    );
+    for (const label of headers) {
+      if (empty.has(label)) {
+        continue;
+      }
+
+      const th = element("th");
+      th.append(labelFor(label));
+      th.scope = "col";
+      header.append(th);
+    }
+
+    const body = grid.createTBody();
+    const visible = headers
+      .map((_, index) => index)
+      .filter(index => index > 0 && !empty.has(headers[index]));
+    for (const cells of rows) {
+      const findings = element("ul", undefined, "dns-findings list-unstyled");
+      const [name] = cells;
+      const row = body.insertRow();
+      const th = element("th", name);
+      th.scope = "row";
+      row.append(th);
+      for (const i of visible) {
+        const item = cells[i];
+        const cell = row.insertCell();
+        cell.dataset.label = headers[i];
+        const value = item.value ?? item;
+        cell.textContent = typeof value === "number" ? number(value) : value;
+        if (item.explanation) {
+          const finding = element("li");
+          finding.id = "dns-finding-" + ++findingId;
+          const { level } = item;
+          finding.append(
+            marker(level),
+            element("strong", levels[level].label + " · " + headers[i]),
+            document.createTextNode(" - " + item.explanation)
+          );
+          if (item.filter && queryActions) {
+            finding.append(queryActions(item.filter));
+          }
+
+          if (item.watch && level !== "info" && verify) {
+            verify(finding, ...item.watch);
+          }
+
+          findings.append(finding);
+          cell.classList.add("dns-flag", "dns-" + level);
+          cell.setAttribute("aria-describedby", finding.id);
+          cell.prepend(marker(level));
+        }
+
+        if (Object.hasOwn(help, headers[i])) {
+          cell.prepend(labelFor(headers[i], true));
+        }
+      }
+
+      if (findings.childElementCount) {
+        const advice = body.insertRow().insertCell();
+        advice.colSpan = visible.length + 1;
+        advice.className = "dns-advice-cell";
+        advice.append(findings);
+      }
+    }
+
+    wrap.append(grid);
+    panel.append(wrap);
+
+    return panel;
+  }
+
+  return { element, title, hint, note, metrics, check, insight, sectionWithTitle, table };
+};
