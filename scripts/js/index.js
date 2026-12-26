@@ -5,15 +5,13 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, Chart:false, apiFailure:false, THEME_COLORS:false, customTooltips:false, htmlLegendPlugin:false,doughnutTooltip:false, ChartDeferred:false, REFRESH_INTERVAL: false, updateQueryFrequency: false, bootstrap: false */
+/* global utils:false, Chart:false, apiFailure:false, THEME_COLORS:false, customTooltips:false, ChartDeferred:false, REFRESH_INTERVAL: false, updateQueryFrequency: false, bootstrap: false */
 
 "use strict";
 
 // Define global variables
 let timeLineChart;
 let clientsChart;
-let queryTypePieChart;
-let forwardDestinationPieChart;
 let privacyLevel = 0;
 
 // Register the ChartDeferred plugin to all charts:
@@ -111,46 +109,74 @@ function updateQueriesOverTime() {
     });
 }
 
-function updateQueryTypesPie() {
+function showBreakdown(id, filter, items) {
+  const card = document.getElementById(id);
+  const list = card.querySelector("ul");
+  const template = document.getElementById("query-share");
+  const total = items.reduce((sum, item) => sum + item.count, 0);
+
+  items.sort((a, b) => b.count - a.count);
+  const rows = items.map(({ key, label, count, color, detail }) => {
+    const row = template.content.firstElementChild.cloneNode(true);
+    const percent = total ? (100 * count) / total : 0;
+    const link = row.querySelector("a");
+    link.textContent = label;
+    link.href = `queries?${filter}=${encodeURIComponent(key)}`;
+    link.title = `List ${key} queries`;
+    row.querySelector("small").textContent = detail ?? "";
+    row.querySelector("span").textContent = count.toLocaleString();
+    row.querySelector("strong").textContent = formatShare(percent);
+    const bar = row.querySelector(".progress-bar");
+    bar.classList.add(color);
+    bar.style.width = `${percent}%`;
+    return row;
+  });
+
+  if (total === 0) {
+    list.innerHTML = "<li>No queries yet</li>";
+  } else {
+    list.replaceChildren(...rows);
+  }
+
+  card.querySelector(":scope .card-header small").textContent = `${total.toLocaleString()} queries`;
+  card.querySelector(".overlay").hidden = true;
+}
+
+function formatShare(percent) {
+  return percent > 0 && percent < 0.1 ? "<" + utils.toPercent(0.1, 1) : utils.toPercent(percent, 1);
+}
+
+function updateQueryTypes() {
   $.getJSON(document.body.dataset.apiurl + "/stats/query_types", data => {
-    const v = [];
-    const c = [];
-    const k = [];
-    let i = 0;
-    let sum = 0;
-
-    // Compute total number of queries
-    for (const value of Object.values(data.types)) {
-      sum += value;
-    }
-
-    // Fill chart with data (only include query types which appeared recently)
-    for (const [item, value] of Object.entries(data.types)) {
-      if (value > 0) {
-        v.push((100 * value) / sum);
-        c.push(THEME_COLORS[i % THEME_COLORS.length]);
-        k.push(item);
-      }
-
-      i++;
-    }
-
-    // Build a single dataset with the data to be pushed
-    const dd = { data: v, backgroundColor: c };
-    // and push it at once
-    queryTypePieChart.data.datasets[0] = dd;
-    queryTypePieChart.data.labels = k;
-    $("#query-types-pie .overlay").hide();
-    // Passing 'none' will prevent rotation animation for further updates
-    //https://www.chartjs.org/docs/latest/developers/updates.html#preventing-animations
-    queryTypePieChart.update("none");
+    const description = {
+      A: "IPv4 address",
+      AAAA: "IPv6 address",
+      PTR: "Reverse lookup",
+      HTTPS: "Service binding",
+      SRV: "Service location",
+      MX: "Mail server",
+      TXT: "Text",
+      NS: "Name server",
+      SVCB: "Service binding",
+      DNSKEY: "DNSSEC key",
+      RRSIG: "DNSSEC signature",
+      DS: "Delegation signer",
+      SOA: "Start of authority",
+      NAPTR: "Naming authority pointer",
+    };
+    const types = Object.entries(data.types)
+      .filter(([, count]) => count > 0)
+      .map(([type, count]) => ({
+        key: type,
+        label: type,
+        count,
+        detail: description[type],
+        color: "bg-primary",
+      }));
+    showBreakdown("query-types", "type", types);
   })
-    .done(() => {
-      utils.setTimer(updateQueryTypesPie, REFRESH_INTERVAL.query_types);
-    })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .done(() => utils.setTimer(updateQueryTypes, REFRESH_INTERVAL.query_types))
+    .fail(data => apiFailure(data));
 }
 
 function updateClientsOverTime() {
@@ -226,61 +252,31 @@ function updateClientsOverTime() {
     });
 }
 
-const upstreamIPs = [];
-function updateForwardDestinationsPie() {
+function updateDestinations() {
   $.getJSON(document.body.dataset.apiurl + "/stats/upstreams", data => {
-    const v = [];
-    const c = [];
-    const k = [];
-    let i = 0;
-    let sum = 0;
-    const values = [];
-
-    // Compute total number of queries
-    for (const item of data.upstreams) {
-      sum += item.count;
-    }
-
-    // Collect values and colors
-    for (const item of data.upstreams) {
-      let label = item.name !== null && item.name.length > 0 ? item.name : item.ip;
-      if (item.port > 0) {
-        label += "#" + item.port;
+    const ms = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+    const destinations = data.upstreams.map(({ ip, name, port, count, statistics }) => {
+      if (port < 0) {
+        const blocked = ip === "blocklist";
+        return {
+          key: ip,
+          label: blocked ? "Blocked" : "Cache",
+          count,
+          color: blocked ? "queries-blocked" : "queries-cached",
+        };
       }
 
-      // Store upstreams IPs for generating links to the Query Log
-      upstreamIPs.push(item.port > 0 ? item.ip + "#" + item.port : item.ip);
-
-      const percent = (100 * item.count) / sum;
-      values.push([label, percent, THEME_COLORS[i++ % THEME_COLORS.length]]);
-    }
-
-    // Split data into individual arrays for the graphs
-    for (const value of values) {
-      k.push(value[0]);
-      v.push(value[1]);
-      c.push(value[2]);
-    }
-
-    // Build a single dataset with the data to be pushed
-    const dd = { data: v, backgroundColor: c };
-    // and push it at once
-    forwardDestinationPieChart.data.labels = k;
-    forwardDestinationPieChart.data.datasets[0] = dd;
-    // and push it at once
-    $("#forward-destinations-pie .overlay").hide();
-
-    // Passing 'none' will prevent rotation animation for further updates
-    //https://www.chartjs.org/docs/latest/developers/updates.html#preventing-animations
-    queryTypePieChart.update("none");
-    forwardDestinationPieChart.update("none");
-  })
-    .done(() => {
-      utils.setTimer(updateForwardDestinationsPie, REFRESH_INTERVAL.upstreams);
-    })
-    .fail(data => {
-      apiFailure(data);
+      // Match the IP#port (name) format used by Query Log suggestions.
+      const key = `${ip}#${port}` + (name ? ` (${name})` : "");
+      const time = 1000 * (statistics?.response ?? 0);
+      const detail =
+        time > 0 ? `${time < 0.1 ? "<" + ms.format(0.1) : ms.format(time)} ms avg` : "";
+      return { key, label: `${name || ip}#${port}`, count, detail, color: "queries-permitted" };
     });
+    showBreakdown("query-destinations", "upstream", destinations);
+  })
+    .done(() => utils.setTimer(updateDestinations, REFRESH_INTERVAL.upstreams))
+    .fail(data => apiFailure(data));
 }
 
 function updateTopClientsTable(blocked) {
@@ -491,8 +487,8 @@ function updateSummaryData(runOnce = false) {
       // condition
       updateQueriesOverTime();
       updateClientsOverTime();
-      updateQueryTypesPie();
-      updateForwardDestinationsPie();
+      updateQueryTypes();
+      updateDestinations();
       updateTopLists();
     }
 
@@ -884,107 +880,8 @@ $(() => {
     return false;
   });
 
-  if (document.getElementById("queryTypePieChart")) {
-    ctx = document.getElementById("queryTypePieChart").getContext("2d");
-    queryTypePieChart = new Chart(ctx, {
-      type: "doughnut",
-      data: {
-        labels: [],
-        datasets: [{ data: [], parsing: false }],
-      },
-      plugins: [htmlLegendPlugin],
-      options: {
-        responsive: true,
-        maintainAspectRatio: true,
-        elements: {
-          arc: {
-            borderColor: $(".card").css("background-color"),
-            hoverBorderColor: $(".card").css("background-color"),
-            hoverOffset: 10,
-          },
-        },
-        plugins: {
-          htmlLegend: {
-            containerID: "query-types-legend",
-          },
-          legend: {
-            display: false,
-          },
-          tooltip: {
-            // Disable the on-canvas tooltip
-            enabled: false,
-            external: customTooltips,
-            callbacks: {
-              title() {
-                return "Query type";
-              },
-              label: doughnutTooltip,
-            },
-          },
-        },
-        animation: {
-          duration: 750,
-        },
-        layout: {
-          padding: 10,
-        },
-      },
-    });
-
-    // Pull in data via AJAX
-    updateQueryTypesPie();
-  }
-
-  if (document.getElementById("forwardDestinationPieChart")) {
-    ctx = document.getElementById("forwardDestinationPieChart").getContext("2d");
-    forwardDestinationPieChart = new Chart(ctx, {
-      type: "doughnut",
-      data: {
-        labels: [],
-        datasets: [{ data: [], parsing: false }],
-      },
-      plugins: [htmlLegendPlugin],
-      options: {
-        responsive: true,
-        maintainAspectRatio: true,
-        elements: {
-          arc: {
-            borderColor: $(".card").css("background-color"),
-            hoverBorderColor: $(".card").css("background-color"),
-            hoverOffset: 10,
-          },
-        },
-        plugins: {
-          htmlLegend: {
-            containerID: "forward-destinations-legend",
-          },
-          legend: {
-            display: false,
-          },
-          tooltip: {
-            // Disable the on-canvas tooltip
-            enabled: false,
-            external: customTooltips,
-            callbacks: {
-              title() {
-                return "Upstream server";
-              },
-              label: doughnutTooltip,
-            },
-          },
-        },
-        animation: {
-          duration: 750,
-        },
-        layout: {
-          padding: 10,
-        },
-      },
-    });
-
-    // Pull in data via AJAX
-    updateForwardDestinationsPie();
-  }
+  updateQueryTypes();
+  updateDestinations();
 });
 
 //destroy all chartjs customTooltips on window resize
