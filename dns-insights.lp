@@ -67,6 +67,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
     </div>
 </div>
 <script src="<?=pihole.fileversion('scripts/js/dns-insights.js')?>"></script>
+<script src="<?=pihole.fileversion('scripts/js/dns-ui.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-traffic.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-failures.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-diagnostics.js')?>"></script>
