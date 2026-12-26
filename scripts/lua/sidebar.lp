@@ -43,6 +43,12 @@
                             <i class="nav-icon fa fa-fw fa-file-alt"></i> <p>Query Log</p>
                         </a>
                     </li>
+                    <!-- DNS Insights -->
+                    <li class="nav-item menu-analysis">
+                        <a href="<?=webhome?>dns/insights" class="nav-link<? if scriptname == 'dns/insights' then ?> active<? end ?>">
+                            <i class="nav-icon fa fa-fw fa-chart-column"></i> <p>DNS Insights</p>
+                        </a>
+                    </li>
 
                     <li class="nav-header text-uppercase">Group Management</li>
                     <!-- Group Management -->
@@ -180,8 +186,8 @@
                         </ul>
                     </li>
                     <!-- Tools -->
-                    <li class="nav-item<? if in_array(scriptname, {'messages', 'dns/insights', 'dns/traffic', 'gravity', 'search', 'taillog', 'interfaces', 'network'}) then ?> menu-open<? end ?> menu-system">
-                        <a href="#" class="nav-link<? if in_array(scriptname, {'messages', 'dns/insights', 'dns/traffic', 'gravity', 'search', 'taillog', 'interfaces', 'network'}) then ?> active<? end ?>">
+                    <li class="nav-item<? if in_array(scriptname, {'messages', 'gravity', 'search', 'taillog', 'interfaces', 'network'}) then ?> menu-open<? end ?> menu-system">
+                        <a href="#" class="nav-link<? if in_array(scriptname, {'messages', 'gravity', 'search', 'taillog', 'interfaces', 'network'}) then ?> active<? end ?>">
                             <i class="nav-icon fa fa-fw fa-tools"></i>
                             <p>Tools
                                 <span class="nav-badge"><span class="warning-count badge text-bg-warning d-none"></span></span>
@@ -196,12 +202,6 @@
                                     <p>Pi-hole diagnosis
                                         <span class="nav-badge"><span class="warning-count badge text-bg-warning d-none"></span></span>
                                     </p>
-                                </a>
-                            </li>
-                            <!-- DNS Insights -->
-                            <li class="nav-item">
-                                <a href="<?=webhome?>dns/insights" class="nav-link<? if scriptname == 'dns/insights' or scriptname == 'dns/traffic' then ?> active<? end ?>">
-                                    <i class="nav-icon fa fa-fw fa-chart-column"></i> <p>DNS Insights</p>
                                 </a>
                             </li>
                             <!-- Tail log files -->

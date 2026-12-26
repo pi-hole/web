@@ -11,10 +11,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
 ?>
 <div class="app-content-header">
     <div class="container-fluid d-flex align-items-center justify-content-between gap-2 flex-wrap">
-        <div class="d-flex align-items-center gap-3 flex-wrap">
-            <h1 class="mb-0">DNS Insights</h1>
-            <a class="btn btn-sm btn-outline-primary" href="<?=webhome?>dns/traffic">Analyze traffic</a>
-        </div>
+        <h1 class="mb-0">DNS Insights</h1>
         <div class="d-flex align-items-center gap-3 flex-wrap">
             <span class="small text-body-secondary" id="dns-updated" role="status">Loading insights...</span>
             <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="dns-refresh">
@@ -42,6 +39,9 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                         <li class="nav-item" role="presentation">
                             <button type="button" class="nav-link" id="encryption-tab" data-bs-toggle="tab" data-bs-target="#dns-encryption" role="tab" aria-selected="false" aria-controls="dns-encryption">Encryption</button>
                         </li>
+                        <li class="nav-item" role="presentation">
+                            <button type="button" class="nav-link" id="analyze-tab" data-bs-toggle="tab" data-bs-target="#dns-analyze" role="tab" aria-selected="false" aria-controls="dns-analyze">Analyze traffic</button>
+                        </li>
                     </ul>
                 </div>
                 <div class="tab-content">
@@ -63,6 +63,10 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                     </section>
                     <section class="tab-pane" id="dns-cache" role="tabpanel" aria-labelledby="cache-tab" tabindex="0"></section>
                     <section class="tab-pane" id="dns-encryption" role="tabpanel" aria-labelledby="encryption-tab" tabindex="0"></section>
+                    <section class="tab-pane" id="dns-analyze" role="tabpanel" aria-labelledby="analyze-tab" tabindex="0">
+                        <p>Compare two periods to find slow or failed lookups.</p>
+                        <div id="dns-investigate"></div>
+                    </section>
                 </div>
             </div>
         </div>
@@ -72,6 +76,8 @@ mg.include('scripts/lua/header_authenticated.lp','r')
 <script src="<?=pihole.fileversion('scripts/js/dns-ui.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-traffic.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-failures.js')?>"></script>
+<script src="<?=pihole.fileversion('scripts/js/dns-diagnostics.js')?>"></script>
+<script src="<?=pihole.fileversion('scripts/js/dns-investigation.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-history.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-statistics.js')?>"></script>
 <? mg.include('scripts/lua/footer.lp','r')?>

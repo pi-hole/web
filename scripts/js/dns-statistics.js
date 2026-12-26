@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsHistory:false */
+/* global dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsInvestigation:false, dnsHistory:false */
 
 "use strict";
 
@@ -1172,6 +1172,7 @@ $(() => {
     observations(document.querySelector("#dns-encryption"), notes.encryption);
   }
 
+  let analysisMounted = false;
   function update() {
     refresh.disabled = true;
     refresh.querySelector("i").classList.add("fa-spin");
@@ -1197,6 +1198,12 @@ $(() => {
         cache();
         encryption();
         recommendations();
+        // Mount once so a refresh keeps a finished analysis.
+        if (!analysisMounted) {
+          dnsInvestigation.mount({ element, title, hint, table, metrics, more, insight }, data);
+          analysisMounted = true;
+        }
+
         const since = new Date((data.now - data.uptime) * 1000);
         document.querySelector("#dns-updated").textContent =
           "Since FTL started " +
