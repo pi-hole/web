@@ -445,6 +445,25 @@ $(() => {
     );
   }
 
+  function observations(area, boxes) {
+    if (boxes.length > 0) {
+      area.append(more("Other notes", ...boxes));
+    }
+  }
+
+  // Keep the observations in sync with the upstream selector and details switch.
+  const upstreamNotes = new Map();
+  function showUpstreamNotes() {
+    const visible = [];
+    for (const [box, row] of upstreamNotes) {
+      if (!server.value || endpoint(row) === server.value) {
+        visible.push(box);
+      }
+    }
+
+    observations(document.querySelector("#dns-latency"), visible);
+  }
+
   function latency() {
     const area = document.querySelector("#dns-latency");
     const rows = snapshot.upstreams.filter(row => !server.value || endpoint(row) === server.value);
@@ -564,9 +583,12 @@ $(() => {
         area.append(hint(ended === 1 ? "The error run has ended." : "All error runs have ended."));
       }
     }
+
+    showUpstreamNotes();
   }
 
   function upstreams() {
+    upstreamNotes.clear();
     const chosen = server.value;
     const rows = snapshot.upstreams;
     server.replaceChildren(new Option("All upstreams", ""));
@@ -1072,10 +1094,25 @@ $(() => {
       return;
     }
 
+    const notes = { cache: context, encryption: [] };
     const tracking = dnsHistory.begin(snapshot, { element, hint });
     const rows = snapshot.upstreams;
     function add(tab, heading, text, { row, level = "warning", filter, watch, pool } = {}) {
       const box = insight(heading, text, level);
+      if (filter) {
+        box.append(queryActions(dnsInsights.queryFilter(snapshot, row, filter)));
+      }
+
+      if (level === "info") {
+        if (tab === "upstream") {
+          upstreamNotes.set(box, row);
+        } else {
+          notes[tab].push(box);
+        }
+
+        return;
+      }
+
       const button = element(
         "button",
         row
@@ -1095,17 +1132,11 @@ $(() => {
         target.focus();
       });
       box.append(button);
-      if (level !== "info" && watch) {
+      if (watch) {
         tracking.attach(box, watch, row, pool);
       }
 
-      if (filter) {
-        box.append(queryActions(dnsInsights.queryFilter(snapshot, row, filter)));
-      }
-
-      if (level === "info") {
-        context.push(box);
-      } else if (level === "danger") {
+      if (level === "danger") {
         checks.unshift(box);
       } else {
         checks.push(box);
@@ -1136,9 +1167,9 @@ $(() => {
       }
     }
 
-    if (context.length > 0) {
-      area.append(more("Other notes", ...context));
-    }
+    showUpstreamNotes();
+    observations(document.querySelector("#dns-cache"), notes.cache);
+    observations(document.querySelector("#dns-encryption"), notes.encryption);
   }
 
   function update() {
