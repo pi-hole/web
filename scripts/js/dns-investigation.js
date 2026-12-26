@@ -538,7 +538,7 @@ globalThis.dnsInvestigation = (function () {
     output.append(bar, results);
     toolbar.append(
       period,
-      button("Investigate traffic", () => run("inspect"), "btn-primary")
+      button("Analyze traffic", () => run("inspect"), "btn-primary")
     );
     if (saved) {
       toolbar.append(

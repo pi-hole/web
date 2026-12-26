@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsInvestigation:false, dnsHistory:false */
+/* global dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsHistory:false */
 
 "use strict";
 
@@ -1166,7 +1166,6 @@ $(() => {
         cache();
         encryption();
         recommendations();
-        dnsInvestigation.mount({ element, title, hint, table, metrics, more, insight }, data);
         const since = new Date((data.now - data.uptime) * 1000);
         document.querySelector("#dns-updated").textContent =
           "Since FTL started " +

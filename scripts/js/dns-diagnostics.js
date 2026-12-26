@@ -206,7 +206,7 @@ globalThis.dnsDiagnostics = (function () {
     const button = c => {
       const action = element(
         "button",
-        "Investigate " + (c.name || c.ip),
+        "Analyze " + (c.name || c.ip),
         "btn btn-sm btn-link ps-0 text-break"
       );
       action.type = "button";

@@ -11,8 +11,11 @@ mg.include('scripts/lua/header_authenticated.lp','r')
 ?>
 <div class="app-content-header">
     <div class="container-fluid d-flex align-items-center justify-content-between gap-2 flex-wrap">
-        <h1 class="mb-0">DNS Insights</h1>
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <h1 class="mb-0">DNS Insights</h1>
+            <a class="btn btn-sm btn-outline-primary" href="<?=webhome?>dns/traffic">Analyze traffic</a>
+        </div>
+        <div class="d-flex align-items-center gap-3 flex-wrap">
             <span class="small text-body-secondary" id="dns-updated" role="status">Loading insights...</span>
             <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="dns-refresh">
                 <i class="fa fa-rotate-right me-1" aria-hidden="true"></i> Refresh
@@ -43,7 +46,6 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                 </div>
                 <div class="tab-content">
                     <section class="tab-pane active" id="dns-advice" role="tabpanel" aria-labelledby="advice-tab" tabindex="0">
-                        <div id="dns-investigate" class="mb-3"></div>
                         <div id="dns-findings"></div>
                         <div id="dns-history" class="mt-3"></div>
                     </section>
@@ -70,8 +72,6 @@ mg.include('scripts/lua/header_authenticated.lp','r')
 <script src="<?=pihole.fileversion('scripts/js/dns-ui.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-traffic.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-failures.js')?>"></script>
-<script src="<?=pihole.fileversion('scripts/js/dns-diagnostics.js')?>"></script>
-<script src="<?=pihole.fileversion('scripts/js/dns-investigation.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-history.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/dns-statistics.js')?>"></script>
 <? mg.include('scripts/lua/footer.lp','r')?>
