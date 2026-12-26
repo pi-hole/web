@@ -1,0 +1,303 @@
+/* Pi-hole DNS statistics. Licensed under the EUPL. */
+#dns-stats {
+  font-variant-numeric: tabular-nums;
+}
+#dns-stats .nav-link.active {
+  color: var(--bs-emphasis-color);
+  border-top-color: var(--bs-link-color);
+  font-weight: 600;
+}
+#dns-server {
+  width: auto;
+  max-width: min(100%, 30rem);
+}
+#dns-stats .dns-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.4rem;
+  overflow: hidden;
+  gap: 1px;
+  background: var(--bs-border-color);
+}
+#dns-stats .dns-metrics > div {
+  padding: 0.8rem 1rem;
+  background: var(--bs-tertiary-bg);
+}
+#dns-stats .dns-metrics strong {
+  display: block;
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+#dns-stats .dns-note {
+  overflow-wrap: anywhere;
+  padding: 0.7rem 1rem;
+  margin: 1rem 0;
+  background: var(--bs-tertiary-bg);
+  border-inline-start: 4px solid var(--bs-border-color);
+}
+#dns-stats table {
+  font-size: 0.94rem;
+  text-align: right;
+  white-space: nowrap;
+}
+#dns-stats table tr > :first-child {
+  text-align: left;
+}
+#dns-stats .dns-bars {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  gap: 0.45rem 0.85rem;
+  align-items: center;
+  font-size: 0.92rem;
+}
+#dns-stats .dns-track {
+  height: 0.72rem;
+  border-radius: 0.2rem;
+  overflow: hidden;
+  background: var(--bs-secondary-bg);
+}
+#dns-stats .dns-track div,
+#dns-stats .dns-hours span {
+  background: var(--bs-primary);
+  height: 100%;
+}
+#dns-stats .dns-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+  margin: 1.25rem 0 0.45rem;
+  font-size: 0.82rem;
+}
+#dns-stats .dns-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: end;
+  line-height: 0;
+  white-space: nowrap;
+}
+#dns-stats .dns-hours,
+#dns-stats .dns-hour-labels {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 3px;
+}
+#dns-stats .dns-hour-labels span {
+  justify-self: center;
+}
+#dns-stats .dns-hour-labels span:first-child {
+  justify-self: start;
+}
+#dns-stats .dns-hour-labels span:last-child {
+  justify-self: end;
+}
+#dns-stats .dns-hours {
+  height: 8rem;
+  background: linear-gradient(to bottom, var(--bs-border-color) 1px, transparent 1px) 0 0/100% 25%;
+  box-shadow: inset 0 -1px var(--bs-border-color);
+}
+#dns-stats .dns-hours button {
+  display: flex;
+  align-items: end;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+#dns-stats .dns-hours span {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+}
+#dns-stats .dns-hours button:is(:hover, :focus) span {
+  background: var(--bs-success);
+}
+@media (max-width: 575px) {
+  #dns-stats .nav-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #dns-stats .nav-link {
+    width: 100%;
+    height: 100%;
+    overflow-wrap: anywhere;
+    padding: 0.55rem 0.4rem;
+    font-size: 0.89rem;
+  }
+  #dns-stats .dns-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #dns-stats .dns-metrics > div {
+    padding: 0.55rem;
+  }
+  #dns-stats .dns-metrics strong {
+    font-size: 1.2rem;
+  }
+}
+#dns-stats table th:first-child {
+  min-width: 10rem;
+  max-width: 14rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  #dns-stats table,
+  #dns-stats tbody {
+    display: block;
+  }
+  #dns-stats thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #dns-stats tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #dns-stats table tbody th:first-child {
+    grid-column: 1 / -1;
+    max-width: none;
+    background: var(--bs-tertiary-bg);
+  }
+  #dns-stats td {
+    text-align: left;
+    white-space: normal;
+  }
+  #dns-stats td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.85rem;
+    color: var(--bs-secondary-color);
+  }
+}
+#dns-stats .dns-note strong {
+  display: block;
+  font-weight: 700;
+  font-size: 1.04rem;
+  margin-bottom: 0.25rem;
+}
+#dns-stats .dns-note:first-child {
+  margin-top: 0;
+}
+/* Keep informational table values on their normal background. */
+#dns-stats .dns-success {
+  --dns-accent: var(--bs-success-text-emphasis);
+  --dns-bg: var(--bs-success-bg-subtle);
+}
+#dns-stats .dns-info {
+  --dns-accent: var(--bs-primary-text-emphasis);
+  --dns-bg: var(--bs-primary-bg-subtle);
+}
+#dns-stats .dns-warning {
+  --dns-accent: var(--bs-warning-text-emphasis);
+  --dns-bg: var(--bs-warning-bg-subtle);
+}
+#dns-stats .dns-danger {
+  --dns-accent: var(--bs-danger-text-emphasis);
+  --dns-bg: var(--bs-danger-bg-subtle);
+}
+#dns-stats .dns-note:is(.dns-success, .dns-info, .dns-warning, .dns-danger),
+#dns-stats td.dns-warning,
+#dns-stats td.dns-danger {
+  background: var(--dns-bg);
+  color: var(--dns-accent);
+  border-inline-start-color: var(--dns-accent);
+}
+#dns-stats td.dns-warning,
+#dns-stats td.dns-danger {
+  font-weight: 600;
+}
+#dns-stats .dns-marker {
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  background: var(--dns-accent);
+  color: var(--dns-bg);
+  margin-inline-end: 0.4rem;
+  border-radius: 50%;
+  font-size: 0.82rem;
+  line-height: 1;
+  font-weight: 700;
+}
+#dns-stats table td.dns-advice-cell {
+  grid-column: 1 / -1;
+  white-space: normal;
+  text-align: left;
+}
+#dns-stats td.dns-advice-cell::before {
+  display: none;
+}
+#dns-stats .dns-findings {
+  margin: 0;
+  padding-inline-start: 0.2rem;
+  overflow-wrap: anywhere;
+}
+#dns-stats .dns-findings li + li {
+  margin-top: 0.5rem;
+}
+#dns-stats .dns-findings li {
+  padding-inline-start: 1.5rem;
+}
+#dns-stats .dns-findings .dns-marker {
+  margin-inline-start: -1.5rem;
+}
+#dns-stats .dns-more {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+#dns-stats .dns-more summary {
+  font-weight: 600;
+  color: var(--bs-link-color);
+  padding-block: 0.15rem;
+}
+#dns-stats .dns-more[open] summary {
+  margin-bottom: 0.7rem;
+}
+#dns-stats .dns-bars {
+  margin-block: 1rem;
+}
+#dns-stats .dns-metrics + p {
+  margin-top: 0.65rem;
+}
+#dns-stats .dns-investigation {
+  border-block: 1px solid var(--bs-border-color);
+  padding-block: 0.75rem 1.25rem;
+  margin-top: 1rem;
+}
+#dns-stats .dns-investigation .dns-note p {
+  margin-bottom: 0.35rem;
+}
+#dns-stats .dns-timeline {
+  display: grid;
+  grid-template-columns: auto minmax(2rem, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+}
+#dns-stats .dns-timeline > div:nth-child(4n) {
+  grid-column: 1 / -1;
+  margin-bottom: 0.6rem;
+}
+#dns-stats .dns-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+#dns-stats .dns-scope label {
+  margin: 0;
+}
+@media (max-width: 575px) {
+  #dns-stats .dns-scope {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #dns-stats .dns-scope button {
+    justify-self: start;
+    padding: 0;
+  }
+}

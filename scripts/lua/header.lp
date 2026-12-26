@@ -143,6 +143,9 @@ end
     <link rel="stylesheet" href="<?=pihole.fileversion('style/themes/' ..theme.name.. '.css')?>">
 <? end ?>
 
+<? if is_authenticated and scriptname == 'dns/insights' then ?>
+    <link rel="stylesheet" href="<?=pihole.fileversion('style/dns-statistics.css')?>">
+<? end ?>
     <noscript><link rel="stylesheet" href="<?=pihole.fileversion('vendor/js-warn/js-warn.css')?>"></noscript>
 
     <!-- scripts -->
