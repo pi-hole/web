@@ -273,12 +273,98 @@ function deleteOneSession(id, len, ownSessionDelete) {
     });
 }
 
+function clearMcpToken() {
+  $("#mcp-token").val("");
+  $("#mcp-secret").addClass("d-none");
+  $("#mcp-copy").text("Copy");
+}
+
+$("#mcp-done").on("click", clearMcpToken);
+$(globalThis).on("pagehide", clearMcpToken);
+$("#mcp-copy").on("click", async () => {
+  const token = document.getElementById("mcp-token");
+  try {
+    await navigator.clipboard.writeText(token.value);
+    $("#mcp-copy").text("Copied");
+  } catch {
+    // The clipboard API may be unavailable over HTTP.
+    token.select();
+  }
+});
+
+function setupMcp(api) {
+  const action = $("#mcp-action");
+  const hash = api.mcp.tokenHash;
+  let active = hash.modified;
+  $("#mcp-url").text(new URL(document.body.dataset.apiurl + "/mcp", location.href).href);
+
+  function showStatus() {
+    action
+      .toggleClass("btn-danger", active)
+      .toggleClass("btn-primary", !active)
+      .text(active ? "Remove token" : "Create token");
+    $("#mcp-status").text(active ? "On" : "Off");
+    $("#mcp-permissions").toggleClass("d-none", !active);
+  }
+
+  function changeToken() {
+    action.prop("disabled", true);
+    $.ajax({
+      url: document.body.dataset.apiurl + "/auth/mcp",
+      method: active ? "DELETE" : "POST",
+    })
+      .done(data => {
+        clearMcpToken();
+        active = !active;
+        showStatus();
+        if (active) {
+          $("#mcp-token").val(data.token);
+          $("#mcp-secret").removeClass("d-none");
+        }
+      })
+      .fail(data => {
+        apiFailure(data);
+      })
+      .always(() => {
+        action.prop("disabled", false);
+      });
+  }
+
+  showStatus();
+  if (hash.flags.env_var || !api.pwhash.modified) {
+    action.prop("disabled", true);
+    $("#mcp-status").text(
+      hash.flags.env_var ? "Set by an environment variable" : "Set a web password first"
+    );
+    return;
+  }
+
+  action.on("click", () => {
+    if (!active) {
+      changeToken();
+      return;
+    }
+
+    $.confirm({
+      title: "Remove token?",
+      text: "All assistants lose access.",
+      confirm: changeToken,
+      confirmButton: "Remove token",
+      cancelButton: "Cancel",
+      confirmButtonClass: "btn-danger",
+      cancelButtonClass: "btn-secondary",
+      dialogClass: "modal-dialog",
+    });
+  });
+}
+
 function processWebServerConfig() {
   $.ajax({
     url: document.body.dataset.apiurl + "/config/webserver?detailed=true",
   })
     .done(data => {
       setConfigValues("webserver", "webserver", data.config.webserver);
+      setupMcp(data.config.webserver.api);
       if (data.config.webserver.api.app_pwhash.value.length > 0) {
         apppwSet = true;
         $("#existing_apppw_warning").show();
