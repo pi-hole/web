@@ -41,6 +41,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                         </li>
                     </ul>
                 </div>
+                <p class="small text-body-secondary mb-3" id="dns-retention" hidden></p>
                 <div class="tab-content">
                     <section class="tab-pane active" id="dns-upstreams" role="tabpanel" aria-labelledby="upstream-tab" tabindex="0">
                         <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">

@@ -507,6 +507,69 @@ $(() => {
     );
   }
 
+  function retention() {
+    const saved = snapshot.insights;
+    const label = document.querySelector("#dns-retention");
+    label.hidden = false;
+    if (saved.partial) {
+      label.textContent = "Some hourly data is missing. Check the FTL log.";
+    } else if (!saved.enabled) {
+      label.textContent = "Hourly history is off, so these figures reset when FTL restarts.";
+    } else {
+      label.textContent = saved.restored
+        ? "Includes hourly data from before the last restart."
+        : "Hourly data is kept when FTL restarts.";
+    }
+  }
+
+  const period = () => {
+    const span = snapshot.insights.hours;
+    return span === 1 ? "this hour" : `up to ${number(span)} hours`;
+  };
+
+  function upstreamHistory(area, rows) {
+    const saved = snapshot.insights;
+    if (!saved.restored) {
+      return false;
+    }
+
+    // Private DoH paths are omitted. Do not mix indistinguishable pools
+    // into the filtered view of a single upstream.
+    const history = saved.upstreams.filter(
+      row =>
+        !server.value ||
+        rows.some(
+          item =>
+            item.endpoint === row.endpoint &&
+            item.port === row.port &&
+            endpoint(item) === row.endpoint + "#" + row.port
+        )
+    );
+    if (history.length === 0) {
+      return false;
+    }
+
+    area.append(
+      title("Hourly summary · " + period()),
+      table(
+        ["Server", "Replies", "Mean", "P95", "Max", "Over 100 ms", "DNS errors", "DNSSEC failures"],
+        history.map(row => [
+          row.endpoint + "#" + row.port,
+          row.replies,
+          mean(row),
+          quantile(row.latency, 0.95, row.max_ms),
+          ms(row.max_ms),
+          percent(row.slow, row.replies),
+          row.errors,
+          row.bogus,
+        ])
+      ),
+      distributions(history, histogram(history, "latency")),
+      hint("Includes the current hour.")
+    );
+    return true;
+  }
+
   function latency() {
     const area = document.querySelector("#dns-latency");
     const rows = snapshot.upstreams.filter(row => !server.value || endpoint(row) === server.value);
@@ -514,7 +577,8 @@ $(() => {
     hideHelp();
     area.replaceChildren();
     if (rows.length === 0) {
-      area.append(note("No upstream activity yet."));
+      area.append(note("No upstream replies since FTL started."));
+      upstreamHistory(area, rows);
       return;
     }
 
@@ -544,7 +608,7 @@ $(() => {
       );
     }
 
-    topic("Response times", {
+    topic("Response times since startup", {
       Mean: mean,
       Median: row => quantile(row.latency, 0.5, row.max_ms),
       P90: row => quantile(row.latency, 0.9, row.max_ms),
@@ -564,10 +628,11 @@ $(() => {
     }
 
     if (replies) {
-      area.append(
-        hint(`95% of replies took ${p95}. Times include retries.`),
-        distributions(rows, histogram(rows, "latency"))
-      );
+      area.append(hint(`95% of replies took ${p95}. Times include retries.`));
+    }
+
+    if (replies && !snapshot.insights?.restored) {
+      area.append(distributions(rows, histogram(rows, "latency")));
     }
 
     topic("Replies", {
@@ -657,6 +722,9 @@ $(() => {
     }
 
     queryChecks(area, rows);
+    if (snapshot.insights?.restored && !upstreamHistory(area, rows) && replies) {
+      area.append(distributions(rows, histogram(rows, "latency")));
+    }
   }
 
   function upstreams() {
@@ -749,7 +817,7 @@ $(() => {
 
   function optimizer(rows, resolver) {
     const section = element("section");
-    section.append(title("What did the cache optimizer do?"));
+    section.append(title("What did the cache optimizer do since startup?"));
     if (!resolver.cache_size || resolver.optimizer < 0) {
       section.append(hint("The cache optimizer is off."));
       return section;
@@ -821,7 +889,39 @@ $(() => {
     return section;
   }
 
-  function lifetimes(rows, bins) {
+  function addressChanges(rows, suffix) {
+    const section = element("section");
+    const replies = sum(rows, "refresh_replies");
+    const samples = rows.filter(row => row.refresh_compared > 0);
+    if (samples.length > 0) {
+      const compared = sum(samples, "refresh_compared");
+      const changed = sum(samples, "refresh_changed");
+      section.append(
+        title("Did the addresses change on refresh?" + suffix),
+        table(
+          ["Server", "Compared", "Unchanged", "Changed", "Share changed"],
+          samples.map(row => [
+            dnsInsights.serverName(row, rows),
+            row.refresh_compared,
+            row.refresh_compared - row.refresh_changed,
+            row.refresh_changed,
+            percent(row.refresh_changed, row.refresh_compared),
+          ])
+        ),
+        hint(
+          changed
+            ? `${number(changed)} of ${number(compared)} refreshes returned different addresses. This is often normal load balancing.`
+            : "Every refresh returned the same addresses."
+        )
+      );
+    } else if (replies) {
+      section.append(hint("No address sets to compare yet."));
+    }
+
+    return section;
+  }
+
+  function lifetimes(rows, bins, suffix) {
     const section = element("section");
     const count = total(bins);
     if (!count) {
@@ -835,13 +935,13 @@ $(() => {
     }
 
     const short = bins[0] + bins[1];
-    const data = rows.map(row => values(endpoint(row), row.ttl));
+    const data = rows.map(row => values(dnsInsights.serverName(row, rows), row.ttl));
     if (rows.length > 1) {
       data.push(values("All upstreams", bins));
     }
 
     section.append(
-      title("How long can Pi-hole reuse an address?"),
+      title("How long can Pi-hole reuse an address?" + suffix),
       table(["Server", "Address replies", "0 s", "1–30 s", "Over 30 s", "Share ≤ 30 s"], data),
       hint(
         `${number(short)} of ${number(count)} address replies (${percent(short, count)}) expire within 30 seconds. ` +
@@ -859,7 +959,11 @@ $(() => {
   function cache() {
     const { upstreams: rows, resolver } = snapshot;
     const area = document.querySelector("#dns-cache");
-    const bins = histogram(rows, "ttl");
+    const saved = snapshot.insights;
+    const historical = saved?.restored && saved.upstreams.length > 0;
+    const measurements = historical ? saved.upstreams : rows;
+    const suffix = historical ? " · " + period() : "";
+    const bins = histogram(measurements, "ttl");
     const { cache_size: capacity, inserted, evicted } = resolver;
     const section = element("section");
     if (capacity) {
@@ -899,8 +1003,9 @@ $(() => {
     area.replaceChildren(
       cacheShare(),
       section,
-      lifetimes(rows, bins),
+      lifetimes(measurements, bins, suffix),
       optimizer(rows, resolver),
+      addressChanges(measurements, suffix),
       validation
     );
     dnsFailures
@@ -982,11 +1087,34 @@ $(() => {
     ];
   }
 
+  function encryptionHistory(area) {
+    const saved = snapshot.insights;
+    if (!saved?.restored || saved.encryption.length === 0) {
+      return;
+    }
+
+    area.append(
+      title("Hourly summary · " + period()),
+      table(
+        ["Encrypted upstream", "Successful", "Failed", "Timed out", "Reuse rate"],
+        saved.encryption.map(row => [
+          poolName(row),
+          row.queries_total,
+          row.failed,
+          row.timeouts,
+          pooled(row) ? percent(row.queries_reused, row.queries_total) : "Per query",
+        ])
+      ),
+      hint("Includes earlier connections.")
+    );
+  }
+
   function encryption() {
     const area = document.querySelector("#dns-encryption");
     const pools = snapshot.encryption;
     if (pools.length === 0) {
       area.replaceChildren(note("No encrypted upstreams configured."));
+      encryptionHistory(area);
       return;
     }
 
@@ -1009,6 +1137,7 @@ $(() => {
         )
       );
       if (rows.length === 0) {
+        encryptionHistory(area);
         return;
       }
     }
@@ -1034,7 +1163,7 @@ $(() => {
     const resumed = sum(reusable, "handshakes_resumed");
     const tickets = resumed + sum(reusable, "handshakes_full_fallback");
     area.append(
-      title("Did the encrypted exchange succeed?"),
+      title("Did the encrypted exchange succeed since startup?"),
       table(
         ["Pool", "Successful", "Failed", "Timed out", "Setup failures", "Reuse rate", "Mean setup"],
         rows.map(row => transportRow(row)),
@@ -1121,6 +1250,7 @@ $(() => {
       hint("Highlights repeated failures.")
     );
     area.append(details);
+    encryptionHistory(area);
   }
 
   let analysisMounted = false;
@@ -1137,6 +1267,7 @@ $(() => {
             : undefined;
         correlations.clear();
         snapshot = data;
+        retention();
         error.hidden = true;
         tracking = dnsHistory.begin(snapshot, { element, hint });
         upstreams();
@@ -1154,7 +1285,7 @@ $(() => {
 
         const since = new Date((data.now - data.uptime) * 1000);
         document.querySelector("#dns-updated").textContent =
-          "Since FTL started " +
+          "FTL started " +
           since.toLocaleString() +
           " · Updated " +
           new Date(data.now * 1000).toLocaleTimeString();
