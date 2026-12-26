@@ -345,7 +345,9 @@ $(() => {
       (slow, replies) =>
         ` Slow since refresh: ${number(slow)} of ${number(replies)} new ${replies === 1 ? "reply" : "replies"}.`
     );
-    const advice = slowAdvice[serverLocation(row)];
+    const advice = snapshot.all_servers
+      ? "Only the reply Pi-hole uses is timed. Check Analyze traffic first."
+      : slowAdvice[serverLocation(row)];
     return check(value, "warning", timing + advice + recent, { watch: ["slow", row] });
   }
 
@@ -696,7 +698,9 @@ $(() => {
     if (healthyReplies(rows, replies)) {
       area.prepend(
         insight(
-          "Upstream replies look good",
+          snapshot.all_servers
+            ? "The replies Pi-hole used were fast"
+            : "Upstream replies look good",
           `${percent(replies - sum(rows, "slow"), replies)} of replies took under 100 ms. Average ${ms(sum(rows, "total_ms") / replies)}.`,
           "success"
         )

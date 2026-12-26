@@ -287,7 +287,7 @@ globalThis.dnsFailures = (function () {
     const [first] = failed;
     const missing = dnsInsights.sum(rows, "missing");
     const errors = dnsInsights.sum(rows, "errors");
-    const result = { rows, total, missing, errors, level: "info" };
+    const result = { rows, total, missing, errors, level: "info", insecure: 0 };
     if (!total) {
       return noFailedChecks(result, v.failed);
     }
@@ -309,14 +309,23 @@ globalThis.dnsFailures = (function () {
       }
 
       result.text += "This may be a coincidence.";
+    } else if (single && first.insecure) {
+      result.heading = "DNSSEC checks failed via " + sourceName(first);
+      if (v.names === 1) {
+        result.text = `${what} for ${first.example}${where}. `;
+      }
+
+      result.text +=
+        `${countText(first.insecure, "insecure DS reply", "insecure DS replies")}. ` +
+        dnsInsights.keyAdvice(true, first.dnskey_failed);
+      result.insecure = first.insecure;
+      result.level = severity(total, v.names, failed);
     } else if (v.names === 1) {
       result.heading = "Check DNSSEC for " + first.example;
       result.text +=
         failed.length > 1 && failed.every(r => r.upstream)
           ? "Several resolvers failed. Check the zone's signatures."
-          : first.insecure
-            ? "Check whether this resolver filters DS requests."
-            : "Check this name's signatures.";
+          : "Check this name's signatures.";
     } else if (single) {
       result.heading = "DNSSEC checks failed via " + sourceName(first);
       result.text =
@@ -335,6 +344,10 @@ globalThis.dnsFailures = (function () {
 
     return result;
   }
+
+  // A repeated failure at one name is useful evidence, even when it
+  // doesn't meet the threshold for a resolver-wide warning.
+  const showCheck = result => result.level === "warning" || result.insecure >= 3;
 
   function validationDetails({ hint, table, check }, v, result, automatic) {
     const { rows } = result;
@@ -366,7 +379,7 @@ globalThis.dnsFailures = (function () {
             sourceName(r),
             rate(r.ds_failed, r.ds),
             rate(r.dnskey_failed, r.dnskey),
-            automatic && failedChecks(r) && result.level === "warning"
+            automatic && failedChecks(r) && showCheck(result)
               ? check(
                   r.names,
                   result.level,
@@ -386,7 +399,7 @@ globalThis.dnsFailures = (function () {
     }
 
     for (const r of rows) {
-      if (!r.insecure || automatic) {
+      if (!r.insecure || automatic || result.insecure) {
         continue;
       }
 
@@ -419,9 +432,9 @@ globalThis.dnsFailures = (function () {
 
     const { hint, insight, sectionWithTitle } = ui;
     const result = diagnosis(v);
-    const { heading, level } = result;
+    const { heading } = result;
     const cached = v.cached >= 3 && v.cached > v.failed / 2;
-    if (automatic && (data.partial || (level !== "warning" && !cached))) {
+    if (automatic && (data.partial || (!showCheck(result) && !cached))) {
       return [];
     }
 
