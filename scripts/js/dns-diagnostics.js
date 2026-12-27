@@ -437,9 +437,7 @@ globalThis.dnsDiagnostics = (function () {
         state.textContent = `${clock(at)} · ${page.partial ? "At least " : ""}${number(rows.length)} waiting`;
         if (rows.length > 0) {
           last.replaceChildren(
-            hint(
-              `Seen at ${clock(at)}. They may have finished since.`
-            ),
+            hint(`Seen at ${clock(at)}. They may have finished since.`),
             table(
               ["Device", "Name", "Type", "Waiting"],
               rows

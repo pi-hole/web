@@ -172,7 +172,105 @@ globalThis.dnsFailures = (function () {
     };
   }
 
-  function groups(rows, config) {
+  // Coalesced requests can share a failed reply without recording an
+  // upstream. Require a corresponding forward before grouping them.
+  function suffixRoute(q, rows, config) {
+    if (q.status === "FORWARDED") {
+      return route(q, config).hit;
+    }
+
+    if (q.status === "IN_PROGRESS" && !q.upstream) {
+      const forward = rows.find(
+        other =>
+          other.status === "FORWARDED" &&
+          other.domain === q.domain &&
+          other.client.ip === q.client.ip &&
+          other.type === q.type &&
+          other.reply.type === q.reply.type &&
+          q.time >= other.time &&
+          q.time - other.time <= 1
+      );
+      if (forward) {
+        return route(forward, config).hit;
+      }
+    }
+  }
+
+  // A suffix alone is weak evidence. Require both the recorded route and
+  // a successful address lookup on the same client, in either order.
+  async function searchSuffixes(rows, data, config, range) {
+    const matches = new Map();
+    if (!config.revServers?.length) {
+      return matches;
+    }
+
+    const extra = new Map();
+    const checks = [];
+    for (const q of rows.toSorted((a, b) => b.time - a.time)) {
+      if (
+        !dnsTraffic.remote(q) ||
+        !known(q.domain) ||
+        !["A", "AAAA", "HTTPS"].includes(q.type) ||
+        !(missingName(q) || dnsTraffic.failed(q))
+      ) {
+        continue;
+      }
+
+      const hit = suffixRoute(q, rows, config);
+      if (!hit) {
+        continue;
+      }
+
+      const base = normalize(q.domain).slice(0, -normalize(hit[3]).length - 1);
+      if (!base.includes(".")) {
+        continue;
+      }
+
+      const paired = other =>
+        other.client.ip === q.client.ip &&
+        Math.abs(other.time - q.time) <= 1 &&
+        known(other.domain) &&
+        normalize(other.domain) === base &&
+        ["A", "AAAA"].includes(other.type) &&
+        ["CACHE", "CACHE_STALE", "FORWARDED"].includes(other.status) &&
+        other.reply.type === "IP" &&
+        !dnsTraffic.failed(other);
+      const record = () =>
+        matches.set(
+          q,
+          `The device also got an address for ${base}, so it probably added its search domain ${hit[3]}. Usually harmless.`
+        );
+      if (data.rows.some(other => paired(other))) {
+        record();
+      } else if (data.partial || range.domain) {
+        // Busy logs and exact-name filters can hide the successful lookup.
+        // Bound the extra reads even if a device tries many search names.
+        const key = base + "/" + q.client.ip;
+        if (!extra.has(key) && extra.size < 4) {
+          const scope = { ...range, domain: base, client_ip: q.client.ip };
+          extra.set(
+            key,
+            read(scope).catch(() => ({ rows: [] }))
+          );
+        }
+
+        if (extra.has(key)) {
+          checks.push(
+            extra.get(key).then(page => {
+              if (page.rows.some(other => paired(other))) {
+                record();
+              }
+            })
+          );
+        }
+      }
+    }
+
+    await Promise.all(checks);
+    return matches;
+  }
+
+  function groups(rows, config, suffixes = new Map()) {
     const results = new Map();
     for (const q of rows.toSorted((a, b) => b.time - a.time)) {
       if (
@@ -192,7 +290,9 @@ globalThis.dnsFailures = (function () {
         continue;
       }
 
-      const [reason, advice] = explain(q, config);
+      const [reason, advice] = suffixes.has(q)
+        ? ["Search domain added", suffixes.get(q)]
+        : explain(q, config);
       const group = results.get(reason) ?? { reason, items: [] };
       group.items.push({ q, advice });
       results.set(reason, group);
@@ -250,9 +350,11 @@ globalThis.dnsFailures = (function () {
       // Short names listed as repeated misses are not repeated in the groups.
       const misses = dnsTraffic.serviceMisses(page.rows, data.rows);
       const listed = new Set(misses.slice(0, 5).map(m => m.first.client.ip + " " + m.first.domain));
+      const suffixes = await searchSuffixes(page.rows, data, config, range);
       const results = groups(
         page.rows.filter(q => !listed.has(q.client.ip + " " + q.domain)),
-        config
+        config,
+        suffixes
       );
       const parts = [heading];
       if (results.length > 0) {
@@ -570,6 +672,7 @@ globalThis.dnsFailures = (function () {
   return {
     render,
     groups,
+    searchSuffixes,
     explain,
     forwardingAdvice,
     diagnosis,
