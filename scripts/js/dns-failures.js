@@ -28,10 +28,7 @@ globalThis.dnsFailures = (function () {
           `The device also got an address for ${q.base}, so it probably added its search domain ${q.zone}. Usually harmless.`,
         ];
       case "validation_abandoned":
-        return [
-          "DNSSEC check stopped",
-          "Pi-hole could not finish validation. Check the FTL log at the time shown for a work limit or a failed key lookup. Keep DNSSEC enabled.",
-        ];
+        return ["DNSSEC check stopped", "Check the FTL log at this time."];
       case "internal_dnssec":
         return [
           "Internal DNSSEC check failed",
@@ -376,7 +373,10 @@ globalThis.dnsFailures = (function () {
         domain: group.domain,
         dnssec: "BOGUS",
       };
-      if (group.upstream && !group.upstream.includes("://")) {
+      if (
+        group.upstream &&
+        (!group.upstream.includes("://") || group.upstream.startsWith("tls://"))
+      ) {
         filters.upstream = group.upstream;
       }
 
@@ -384,8 +384,8 @@ globalThis.dnsFailures = (function () {
       return [sourceName(group), link, group.checks, group.lookups];
     });
     return [
-      ui.table(["Validation resolver", "DS name", "Failed DS checks", "Related lookups"], pairs),
-      hint("Select a name to open its Query Log. One check can affect several lookups."),
+      ui.table(["Resolver", "Name", "Failed checks", "Failed lookups"], pairs),
+      hint("Select a name to open its Query Log."),
     ];
   }
 
@@ -451,9 +451,7 @@ globalThis.dnsFailures = (function () {
       const recurring = b.count >= 3 && !data.partial;
       const policy = b.status.startsWith("GRAVITY") ? "Gravity blocked" : "A local rule blocked";
       const client = b.client ? " for " + b.client : "";
-      const text =
-        `${policy} ${b.example}${client} at ${dnsTraffic.clock(b.last)}. A validating client needs these replies.` +
-        (b.status.startsWith("GRAVITY") ? "" : " Check the deny rule.");
+      const text = `${policy} ${b.example}${client} at ${dnsTraffic.clock(b.last)}. A validating client needs these replies.`;
       const box = automatic
         ? ui.table(
             [

@@ -124,9 +124,7 @@ globalThis.dnsInsights = (function () {
 
   function delayAdvice(row, parallel) {
     if (row.paired >= 10 && row.result_ms > 2 * row.first_ms && row.result_ms / row.paired > 100) {
-      const first = ms(row.first_ms / row.paired);
-      const rest = ms((row.result_ms - row.first_ms) / row.paired);
-      return `The first reply took ${first}, finishing took another ${rest}. Check DNSSEC and retries first.`;
+      return "Most of the wait came after the first reply. Check DNSSEC and retries first.";
     }
 
     return parallel
@@ -177,7 +175,8 @@ globalThis.dnsInsights = (function () {
   }
 
   function refreshAdvice(row) {
-    if (row.abandoned) {
+    // Stopped refreshes count in refresh_errors but in no response code.
+    if (row.abandoned && row.refresh_errors > failures(row)) {
       return "Some DNSSEC checks stopped early. See the FTL log.";
     }
 
@@ -250,6 +249,10 @@ globalThis.dnsInsights = (function () {
       if (rows.some(row => row[code] && (row.abandoned || failures(row) > row.refresh_errors))) {
         filters.push("reply=" + code.toUpperCase());
       }
+    }
+
+    if (rows.some(row => row.abandoned)) {
+      filters.push("dnssec=ABANDONED");
     }
 
     if (rows.some(row => row.nxdomain > row.refresh_nxdomain)) {

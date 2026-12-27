@@ -354,11 +354,11 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
 
     const { ms } = dnsInsights;
     topic("Time to answer", {
-      "Matched lookups": row => row.paired ?? 0,
+      "Timed lookups": row => row.paired ?? 0,
       "First reply": row => ms(row.paired ? row.first_ms / row.paired : undefined),
       "After first reply": row =>
         ms(row.paired ? (row.result_ms - row.first_ms) / row.paired : undefined),
-      "Result ready": row => ms(row.paired ? row.result_ms / row.paired : undefined),
+      "To answer": row => ms(row.paired ? row.result_ms / row.paired : undefined),
     });
     area.append(hint("Time after the first reply goes to DNSSEC and retries."));
   }
@@ -366,7 +366,7 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
   function validationOutcomes(rows) {
     return {
       ...(rows.some(row => row.secure_fallbacks) && {
-        "Secure failovers": row =>
+        "Switched server": row =>
           check(
             row.secure_fallbacks,
             row.secure_fallbacks && "info",

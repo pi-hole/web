@@ -52,11 +52,11 @@ $(() => {
   const percentile = n => `At least ${n}% of replies were this fast.`;
   const help = {
     "Upstream replies": "Replies Pi-hole used, including cache updates.",
-    "Matched lookups": "Client lookups with both times.",
+    "Timed lookups": "Client lookups with both times.",
     "First reply": "Average time to the first reply.",
     "After first reply": "Average time to finish after it.",
-    "Result ready": "Average time to the answer.",
-    "Secure failovers": "Verified answers from a second server.",
+    "To answer": "Average time to the answer.",
+    "Switched server": "Answer verified from another server.",
     Mean: "Average reply time. A few slow replies raise it.",
     Median: "Half of the replies were faster than this.",
     "95th percentile": percentile(95),
@@ -78,7 +78,7 @@ $(() => {
     "Socket errors": "Network errors while talking to the server.",
     Truncated: "The reply was too large and came back incomplete.",
     "Upstream expiry": "The server answered from its own expired cache.",
-    "Checks stopped": "Validation stopped before a verdict.",
+    "Checks stopped": "DNSSEC checks that did not finish.",
     "Upstream SERVFAIL": "DNSSEC failures caused by a server error.",
     "DNSSEC failures": "Answers Pi-hole could not verify.",
     "Share of replies": "Share of replies that failed DNSSEC.",
@@ -757,7 +757,7 @@ $(() => {
         "Upstream SERVFAIL": row => row.upstream_servfail ?? 0,
         "Share of replies": row => percent(row.bogus, row.replies),
       },
-      ["Secure failovers", "Checks stopped", "Upstream SERVFAIL"]
+      ["Switched server", "Checks stopped", "Upstream SERVFAIL"]
     );
 
     if (healthyReplies(rows, replies)) {
