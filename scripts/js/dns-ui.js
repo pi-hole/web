@@ -231,9 +231,7 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     return [
       title("Long waits for DNS replies"),
       table(["Started", "Server", "Lookups", "Longest lookup", "Time waiting"], rows),
-      hint(
-        `Waits of 4 seconds or more since ${when(data.from)}. Other lookups may have worked meanwhile.`
-      ),
+      hint("Waits of 4 seconds or more in the Query Log. Other lookups may have worked meanwhile."),
     ];
   }
 
