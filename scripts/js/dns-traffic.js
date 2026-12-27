@@ -44,7 +44,7 @@ globalThis.dnsTraffic = (function () {
       1: "Unsupported key algorithm.",
       2: "Unsupported DS digest.",
       5: "Validation was inconclusive.",
-      6: "Validation failed.",
+      6: "Validation failed. A server error can cause this too.",
       7: "A signature expired. Check the clock.",
       8: "A signature is not valid yet. Check the clock.",
       9: "A key was missing.",

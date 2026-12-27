@@ -74,6 +74,7 @@ $(() => {
     "Socket errors": "Network errors while talking to the server.",
     Truncated: "The reply was too large and came back incomplete.",
     "Upstream expiry": "The server answered from its own expired cache.",
+    "Upstream SERVFAIL": "DNSSEC failures caused by a server error.",
     "DNSSEC failures": "Answers Pi-hole could not verify.",
     "Share of replies": "Share of replies that failed DNSSEC.",
     "Error streak": "Errors in a row from this server.",
@@ -466,8 +467,8 @@ $(() => {
     const updates = row.refresh_bogus === row.bogus;
     const text = updates
       ? "Unverified cache updates were dropped. Clients were not affected."
-      : row.servfail === row.bogus
-        ? `${number(row.bogus)} of ${number(row.replies)} replies were server errors Pi-hole could not verify. Analyze them below.`
+      : row.upstream_servfail
+        ? `${number(row.upstream_servfail)} of ${number(row.bogus)} failures were server errors, not bad signatures. Check the server's log.`
         : `${number(row.bogus)} of ${number(row.replies)} replies failed DNSSEC. ` +
           (row.servfail ? "Some may also be SERVFAIL. " : "") +
           "Analyze them below.";
@@ -617,13 +618,14 @@ $(() => {
       );
     }
 
-    function topic(heading, columns) {
+    function topic(heading, columns, optional = []) {
       const visible = Object.entries(columns);
       area.append(
         title(heading),
         table(
           ["Server", ...visible.map(([label]) => label)],
-          rows.map(row => [endpoint(row), ...visible.map(([, value]) => value(row))])
+          rows.map(row => [endpoint(row), ...visible.map(([, value]) => value(row))]),
+          optional
         )
       );
     }
@@ -705,11 +707,16 @@ $(() => {
           "Replies were too large. Check that the firewall allows DNS over TCP."
         ),
     });
-    topic("DNSSEC", {
-      Replies: row => row.replies,
-      "DNSSEC failures": validationFailures,
-      "Share of replies": row => percent(row.bogus, row.replies),
-    });
+    topic(
+      "DNSSEC",
+      {
+        Replies: row => row.replies,
+        "DNSSEC failures": validationFailures,
+        "Upstream SERVFAIL": row => row.upstream_servfail ?? 0,
+        "Share of replies": row => percent(row.bogus, row.replies),
+      },
+      ["Upstream SERVFAIL"]
+    );
 
     if (healthyReplies(rows, replies)) {
       area.prepend(

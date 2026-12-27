@@ -70,7 +70,7 @@ globalThis.dnsFailures = (function () {
         ];
       }
 
-      return ["DNSSEC validation failed", "Check the system clock and the upstream."];
+      return ["DNSSEC validation failed", "Check the server's errors first, then the system clock."];
     }
 
     if (!missingName(q) && !q.upstream && config.upstreams?.length === 0 && !rule) {
