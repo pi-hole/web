@@ -10,7 +10,8 @@
 
 globalThis.dnsDiagnostics = (function () {
   const { ms, percent } = dnsInsights;
-  const { number, read, clock, known, timed } = dnsTraffic;
+  const { number, clock, timed } = dnsTraffic;
+  const replyLabel = q => (q.dnssec === "TRUNCATED" ? "Truncated UDP reply" : q.reply.type);
   const stamp = t => new Date(t * 1000).toLocaleString();
   const clientLabel = c => (c.name ? c.name + " (" + c.ip + ")" : c.ip);
 
@@ -125,7 +126,7 @@ globalThis.dnsDiagnostics = (function () {
     return { panel: box, client, domain, reset, filters, addClients };
   }
 
-  function diagnosis(m, client, rows = []) {
+  function diagnosis(m, client) {
     if (m.partial) {
       return "Only part of this period is in the Query Log.";
     }
@@ -142,6 +143,10 @@ globalThis.dnsDiagnostics = (function () {
       return `${number(m.blocked)} requests were blocked.`;
     }
 
+    if (m.negative && m.findings?.groups.length === 0) {
+      return "Some names were not found. See the Query Log.";
+    }
+
     if (m.negative) {
       return `${number(m.negative)} replies said the name does not exist.`;
     }
@@ -154,20 +159,7 @@ globalThis.dnsDiagnostics = (function () {
       return "No address answer found.";
     }
 
-    const replies = rows.filter(
-      q =>
-        dnsTraffic.remote(q) &&
-        ["A", "AAAA", "HTTPS"].includes(q.type) &&
-        ["FORWARDED", "CACHE", "CACHE_STALE"].includes(q.status) &&
-        timed(q)
-    );
-    const max = Math.max(0, ...replies.map(q => q.reply.time));
-    if (max > 0.1 || replies.some(q => dnsTraffic.failed(q))) {
-      return "New replies arrived during the check. Analyze again.";
-    }
-
-    // Name the slowest lookup only when the detailed rows cover all of them.
-    const timing = replies.length === m.count ? ` The slowest lookup took ${ms(max * 1000)}.` : "";
+    const timing = m.max_ms ? ` The slowest lookup took ${ms(m.max_ms)}.` : "";
     const next = client
       ? " Try another browser on this device, then another device."
       : " Select the device to narrow it down.";
@@ -272,11 +264,7 @@ globalThis.dnsDiagnostics = (function () {
     return parts;
   }
 
-  async function nearby({ sectionWithTitle, hint, table }, range, rows, link) {
-    const anchor =
-      rows.findLast(
-        q => (q.type === "A" || q.type === "AAAA") && dnsTraffic.visible(q.client.ip)
-      ) ?? rows.findLast(q => dnsTraffic.visible(q.client.ip));
+  function nearby({ sectionWithTitle, hint, table }, range, { anchor, nearby: others }, link) {
     if (!anchor) {
       return [];
     }
@@ -287,34 +275,21 @@ globalThis.dnsDiagnostics = (function () {
       until: Math.min(range.until, Math.floor(anchor.time) + 6),
     };
     const items = [hint(`Other names ${scope.client_ip} asked for around ${clock(anchor.time)}.`)];
-    try {
-      const result = await read(scope);
-      const others = result.rows.filter(q => q.domain !== range.domain && known(q.domain));
-      if (others.length > 0) {
-        items.push(
-          table(
-            ["Time", "Nearby name", "Type", "Status", "Reply"],
-            others
-              .toSorted((a, b) => Math.abs(a.time - anchor.time) - Math.abs(b.time - anchor.time))
-              .slice(0, 12)
-              .map(q => [
-                clock(q.time),
-                q.domain,
-                q.type,
-                q.status === "CACHE_STALE" ? "Cache optimizer" : q.status,
-                q.reply.type,
-              ])
-          )
-        );
-      } else {
-        items.push(hint("No other names."));
-      }
-
-      if (result.partial) {
-        items.push(hint("Newest 1,000 entries only."));
-      }
-    } catch {
-      items.push(hint("Nearby queries could not be loaded."));
+    if (others.length > 0) {
+      items.push(
+        table(
+          ["Time", "Nearby name", "Type", "Status", "Reply"],
+          others.map(q => [
+            clock(q.time),
+            q.domain,
+            q.type,
+            q.status === "CACHE_STALE" ? "Cache optimizer" : q.status,
+            replyLabel(q),
+          ])
+        )
+      );
+    } else {
+      items.push(hint("No other names."));
     }
 
     return [
@@ -336,9 +311,7 @@ globalThis.dnsDiagnostics = (function () {
         element("strong", scoped),
         element(
           "p",
-          range.domain
-            ? diagnosis(data.clients, range.client_ip, data.rows)
-            : deviceSummary(data.clients),
+          range.domain ? diagnosis(data.clients, range.client_ip) : deviceSummary(data.clients),
           "mb-1"
         )
       );
@@ -355,8 +328,8 @@ globalThis.dnsDiagnostics = (function () {
       parts.push(box);
     }
 
-    if (range.domain && data.rows.length > 0) {
-      const latest = data.rows.slice(-10).toReversed();
+    const { latest } = data.clients.findings;
+    if (range.domain && latest?.length) {
       parts.push(
         hint("Latest matching requests."),
         table(
@@ -366,29 +339,15 @@ globalThis.dnsDiagnostics = (function () {
             q.client.ip,
             q.type,
             q.status === "CACHE_STALE" ? "Cache optimizer" : q.status,
-            q.reply.type,
+            replyLabel(q),
             timed(q) ? ms(q.reply.time * 1000) : "—",
           ])
         ),
-        ...(await nearby(ui, range, data.rows, link))
+        ...nearby(ui, range, data.clients.findings, link)
       );
     }
 
     return parts;
-  }
-
-  // NONE can be a terminal result. UNKNOWN only says the log still lacks a reply.
-  function waiting(rows, now) {
-    return rows.filter(
-      q =>
-        q.status === "FORWARDED" &&
-        q.reply.type === "UNKNOWN" &&
-        ["A", "AAAA", "HTTPS"].includes(q.type) &&
-        known(q.domain) &&
-        dnsTraffic.remote(q) &&
-        now - q.time >= 4 &&
-        now - q.time < 30
-    );
   }
 
   function liveWatch({ element, table, hint }, filters, link, now) {
@@ -428,13 +387,17 @@ globalThis.dnsDiagnostics = (function () {
 
       const range = { ...scope, from: Math.floor(at - 30), until: Math.ceil(at - 4) };
       try {
-        const page = await read({ ...range, status: "FORWARDED", reply: "UNKNOWN" });
+        const page = await $.getJSON(
+          document.body.dataset.apiurl + "/stats/dns/waiting?" + new URLSearchParams(scope)
+        );
         if (signal.aborted) {
           return;
         }
 
-        const rows = waiting(page.rows, at);
-        state.textContent = `${clock(at)} · ${page.partial ? "At least " : ""}${number(rows.length)} waiting`;
+        const rows = page.findings.waiting ?? [];
+        state.textContent = page.hidden
+          ? "Hidden by privacy settings."
+          : `${clock(page.now)} · ${page.partial ? "At least " : ""}${number(page.count)} waiting`;
         if (rows.length > 0) {
           last.replaceChildren(
             hint(`Seen at ${clock(at)}. They may have finished since.`),
@@ -442,7 +405,7 @@ globalThis.dnsDiagnostics = (function () {
               ["Device", "Name", "Type", "Waiting"],
               rows
                 .slice(0, 5)
-                .map(q => [q.client.ip, q.domain, q.type, `${Math.floor(at - q.time)} s`])
+                .map(q => [q.client.ip, q.domain, q.type, `${Math.floor(page.now - q.time)} s`])
             ),
             link("Check replies", { ...range, until: Math.ceil(at) })
           );
@@ -482,5 +445,5 @@ globalThis.dnsDiagnostics = (function () {
     return { panel, stop };
   }
 
-  return { hostname, controls, diagnosis, paths, devices, evidence, liveWatch, waiting };
+  return { hostname, controls, diagnosis, paths, devices, evidence, liveWatch };
 })();

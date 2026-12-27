@@ -9,18 +9,8 @@
 "use strict";
 
 globalThis.explainDnsQuery = (function () {
-  const {
-    number,
-    known,
-    read,
-    timed,
-    completed,
-    unanswered,
-    failed,
-    slow,
-    dependencies,
-    keyQuery,
-  } = dnsTraffic;
+  const { number, known, timed, completed, unanswered, failed, slow, dependencies, keyQuery } =
+    dnsTraffic;
   function route(q, blocked) {
     if (keyQuery(q)) {
       return "Pi-hole sent this lookup itself to check DNSSEC.";
@@ -70,12 +60,10 @@ globalThis.explainDnsQuery = (function () {
 
   function result(q, blocked) {
     const notes = [];
-    if (!completed(q)) {
-      notes.push(
-        unanswered(q)
-          ? "No reply was recorded."
-          : "The reply was too large, so the device asked again over TCP."
-      );
+    if (q.dnssec === "TRUNCATED") {
+      notes.push("The reply was too large, so the device asked again over TCP.");
+    } else if (!completed(q)) {
+      notes.push("No reply was recorded.");
     } else if (timed(q)) {
       const micro = q.reply.time < 0.0001;
       const duration = (q.reply.time * (micro ? 1e6 : 1000)).toLocaleString(undefined, {
@@ -126,6 +114,16 @@ globalThis.explainDnsQuery = (function () {
     }
 
     return notes.join(" ");
+  }
+
+  // This dialog also works with archived queries outside FTL's live log.
+  // Keep the sample local to the individual Query Log entry.
+  const limit = 1000;
+  async function read(filters) {
+    const params = new URLSearchParams({ ...filters, length: limit });
+    const page = await $.getJSON(document.body.dataset.apiurl + "/queries?" + params);
+    const rows = page.queries.toSorted((a, b) => a.time - b.time);
+    return { rows, total: page.recordsFiltered, partial: page.recordsFiltered > rows.length };
   }
 
   async function history(q, disk) {

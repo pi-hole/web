@@ -9,7 +9,7 @@
 "use strict";
 
 globalThis.dnsInvestigation = (function () {
-  const { number, clock, read } = dnsTraffic;
+  const { number, clock } = dnsTraffic;
   const { ms, percent } = dnsInsights;
   const key = "dns-insights-comparison-v2-" + document.body.dataset.apiurl;
   const stamp = t => new Date(t * 1000).toLocaleString();
@@ -23,10 +23,11 @@ globalThis.dnsInvestigation = (function () {
     return link;
   }
 
-  // Use the entire interval for totals. Only examples are sampled.
-  async function measure(range) {
+  async function measure(range, detailed = false) {
     const result = await $.getJSON(
-      document.body.dataset.apiurl + "/stats/dns/impact?" + new URLSearchParams(range)
+      document.body.dataset.apiurl +
+        (detailed ? "/stats/dns/findings?" : "/stats/dns/impact?") +
+        new URLSearchParams(range)
     );
     if (result.from !== range.from || result.until !== range.until) {
       throw new Error("Unexpected measurement interval");
@@ -58,10 +59,17 @@ globalThis.dnsInvestigation = (function () {
       return "Not enough lookups to compare yet.";
     }
 
-    const change = 100 * (now.slow / now.count - before.slow / before.count);
-    const volume = Math.max(before.count, now.count) / Math.min(before.count, now.count);
-    const mix = Math.abs(now.cached / now.count - before.cached / before.count);
-    const advice = volume > 2 || mix > 0.15 ? " Traffic also changed a lot." : "";
+    // A manually saved baseline can predate the retained Query Log.
+    const delta = now.comparison ?? {
+      slow_points: 100 * (now.slow / now.count - before.slow / before.count),
+      volume_ratio: now.count / before.count,
+      cache_points: 100 * (now.cached / now.count - before.cached / before.count),
+    };
+    const change = delta.slow_points;
+    const advice =
+      delta.volume_ratio > 2 || delta.volume_ratio < 0.5 || Math.abs(delta.cache_points) > 15
+        ? " Traffic also changed a lot."
+        : "";
     return (
       (Math.abs(change) < 0.1
         ? "Slow lookups stayed the same."
@@ -135,15 +143,21 @@ globalThis.dnsInvestigation = (function () {
     return elements;
   }
 
-  function incidents({ element, hint }, forwarded, range, rules) {
-    const groups = dnsTraffic.incidents(forwarded.rows, range.until);
+  function incidents({ element, hint }, forwarded, range) {
+    const groups = forwarded.recurring;
     if (groups.length === 0) {
       return [hint("No recurring problems found.")];
     }
 
     const results = [];
     for (const group of groups.slice(0, 3)) {
-      const { first, last, interval, kind, count, related, recovery } = group;
+      const { first, last, interval, count, related, recovery } = group;
+      const kind = {
+        missing: "No recorded reply",
+        failure: "Failed lookup",
+        nxdomain: "Name not found",
+        slow: "Slow lookup",
+      }[group.kind];
       const panel = element("section", undefined, "dns-note");
       const frequency = interval ? ` about every ${dnsTraffic.span(interval)}` : "";
       const when =
@@ -159,11 +173,16 @@ globalThis.dnsInvestigation = (function () {
           "mb-1"
         )
       );
-      const route = dnsTraffic.routeFor(first, rules);
-      if (route) {
-        panel.append(element("p", `Check the local record on ${route[2]}.`, "mb-1"));
-      } else if (first.type === "PTR" && first.reply.type === "NXDOMAIN") {
-        panel.append(hint("This address has no hostname."));
+      if (group.zone) {
+        panel.append(
+          element(
+            "p",
+            first.reply.type === "SERVFAIL"
+              ? `${group.target} could not answer. Check its log.`
+              : `Check the local record on ${group.target}.`,
+            "mb-1"
+          )
+        );
       } else if (dnsTraffic.failed(first) || !dnsTraffic.completed(first)) {
         panel.append(hint("Check the upstream server at these times."));
       } else {
@@ -171,8 +190,8 @@ globalThis.dnsInvestigation = (function () {
       }
 
       if (related.matches) {
-        const incomplete = related.keys.filter(q => dnsTraffic.unanswered(q)).length;
-        const extra = related.withinTenSeconds >= 3 * count ? " They repeat often." : "";
+        const incomplete = related.missing;
+        const extra = related.within_ten_seconds >= 3 * count ? " They repeat often." : "";
         panel.append(
           element(
             "p",
@@ -184,7 +203,7 @@ globalThis.dnsInvestigation = (function () {
         );
       }
 
-      if (first.dnssec === "BOGUS") {
+      if (first.dnssec === "BOGUS" && !(group.zone && first.reply.type === "SERVFAIL")) {
         const dependencies = dnsTraffic.relatedFailures(related.keys);
         panel.append(
           hint(
@@ -211,19 +230,17 @@ globalThis.dnsInvestigation = (function () {
       results.push(panel);
     }
 
-    if (groups.length > 3) {
-      results.push(hint(`Showing 3 of ${number(groups.length)}.`));
+    if (forwarded.patterns > 3) {
+      results.push(hint(`Showing 3 of ${number(forwarded.patterns)}.`));
     }
 
     return results;
   }
 
   function timeline({ element, hint }, data, range) {
-    const from = data.partial ? Math.floor(data.rows[0].time) : range.from;
-    const bins = dnsTraffic.timeline(data.rows, from, range.until);
-    const since = data.partial ? [hint(`Only since ${clock(from)}.`)] : [];
+    const bins = data.timeline;
     if (bins.length === 0) {
-      return [hint("No problems in this period."), ...since];
+      return [hint("No problems in this period.")];
     }
 
     const largest = Math.max(...bins.map(b => b.count));
@@ -231,6 +248,7 @@ globalThis.dnsInvestigation = (function () {
     const chart = element("div", undefined, "dns-timeline");
     for (const bin of bins) {
       const link = logLink(clock(bin.start) + " - " + clock(bin.end), {
+        ...range,
         from: bin.start,
         until: bin.end,
         status: "FORWARDED",
@@ -259,7 +277,6 @@ globalThis.dnsInvestigation = (function () {
       hint(
         `Busiest at ${clock(peak.start)} with ${number(largest)} ${largest === 1 ? "problem" : "problems"}.`
       ),
-      ...since,
       chart,
     ];
   }
@@ -284,7 +301,7 @@ globalThis.dnsInvestigation = (function () {
         element(
           "p",
           current.failed || current.pending
-            ? `${number(current.failed)} address lookups failed and ${number(current.pending)} got no reply.`
+            ? `Failed address lookups: ${number(current.failed)} · No reply: ${number(current.pending)}`
             : "No failed address lookups.",
           "mt-2 mb-1"
         )
@@ -327,12 +344,11 @@ globalThis.dnsInvestigation = (function () {
       );
     }
 
-    const keys = forwarded.rows.filter(q => dnsTraffic.keyQuery(q));
-    if (keys.length > 0) {
-      const missing = keys.filter(q => dnsTraffic.unanswered(q)).length;
+    if (forwarded.checks > 0) {
+      const missing = forwarded.incomplete;
       parts.push(
         hint(
-          `Pi-hole made ${number(keys.length)} DNSSEC lookups, ${number(missing)} without a reply.`
+          `Pi-hole made ${number(forwarded.checks)} DNSSEC lookups, ${number(missing)} without a reply.`
         )
       );
     }
@@ -414,7 +430,7 @@ globalThis.dnsInvestigation = (function () {
   }
 
   function repeatAdvice(ui, data) {
-    const repeats = dnsTraffic.possibleRetries(data.rows);
+    const repeats = data.clients.findings.repeats;
     if (repeats.length === 0) {
       return [];
     }
@@ -432,16 +448,15 @@ globalThis.dnsInvestigation = (function () {
   }
 
   async function inspect(ui, range, data, snapshot) {
-    const forwarded = await read({ ...range, status: "FORWARDED" });
-
-    let rules;
-    try {
-      const config = await $.getJSON(document.body.dataset.apiurl + "/config/dns/revServers");
-      rules = config.config.dns.revServers ?? [];
-    } catch {
-      // Configuration access is optional and may be restricted.
+    if (data.clients.hidden) {
+      return [ui.hint("Hidden by privacy settings.")];
     }
 
+    if (data.clients.limited) {
+      return [ui.hint("Too many entries. Pick a shorter period.")];
+    }
+
+    const forwarded = data.clients.findings;
     const context = range.client_ip || range.domain ? [] : extraSignals(ui, snapshot, forwarded);
     if (range.domain && range.client_ip) {
       try {
@@ -462,10 +477,10 @@ globalThis.dnsInvestigation = (function () {
       ...dnsFailures.blockedChecks(ui, data.clients),
       ...clientImpact(ui, data, data.prior, range),
       ...repeatAdvice(ui, data),
-      ...(await dnsFailures.render(ui, range, data, { rules, link: logLink })),
+      ...dnsFailures.render(ui, range, data, { link: logLink }),
       ui.title("Recurring problems"),
       ui.hint("Problems that repeat for the same client and name."),
-      ...incidents(ui, forwarded, range, rules ?? []),
+      ...incidents(ui, forwarded, range),
       ui.sectionWithTitle("Timeline", ...timeline(ui, forwarded, range)),
       ...(context.length > 0 ? [ui.sectionWithTitle("More details", ...context)] : []),
     ];
@@ -688,10 +703,9 @@ globalThis.dnsInvestigation = (function () {
         }
 
         const range = { from, until, ...scope };
-        const prior = inspectClients ? await measure({ ...periods.previous, ...scope }) : undefined;
-        const data = inspectClients ? await read(range) : undefined;
         const clients = await measure(
-          inspectClients ? { ...range, clients: true, validation: true, incidents: true } : range
+          inspectClients ? { ...range, compare: true } : range,
+          inspectClients
         );
         if (inspectClients) {
           if (!Array.isArray(clients.clients)) {
@@ -715,7 +729,7 @@ globalThis.dnsInvestigation = (function () {
         const parts =
           mode === "compare"
             ? compare(ui, saved, current)
-            : await inspect(ui, range, { ...data, clients, prior, select }, snapshot);
+            : await inspect(ui, range, { clients, prior: clients.previous, select }, snapshot);
         rangeText.textContent = stamp(from) + " - " + stamp(until);
         results.replaceChildren(...parts);
         status.textContent = "";

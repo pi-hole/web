@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global bootstrap:false, dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsTraffic:false, dnsInvestigation:false, dnsHistory:false */
+/* global dnsInvestigation:false, bootstrap:false, dnsUi:false, dnsFailures:false, apiFailure:false, dnsInsights:false, dnsHistory:false */
 
 "use strict";
 
@@ -366,28 +366,15 @@ $(() => {
 
   // One bounded request per filter and snapshot, only after an explicit click.
   // Keep the summary, never the individual query records.
-  const correlationLimit = dnsTraffic.limit;
   const correlations = new Map();
 
-  async function summarizeMatches(url, params) {
-    const data = await $.getJSON(url);
-    const summary = dnsInsights.correlate(data, params);
-    if (
-      (!params.has("dnssec") && params.get("reply") !== "SERVFAIL") ||
-      !params.has("upstream") ||
-      data.queries.length === 0 ||
-      data.queries.some(q => !dnsTraffic.known(q.domain) || dnsTraffic.keyQuery(q))
-    ) {
-      return summary;
-    }
-
-    try {
-      const config = await $.getJSON(document.body.dataset.apiurl + "/config/dns/revServers");
-      return summary + dnsFailures.forwardingAdvice(data.queries, config.config.dns);
-    } catch {
-      // The Query Log can be available even when settings are restricted.
-      return summary;
-    }
+  async function summarizeMatches(params) {
+    const filters = new URLSearchParams(params);
+    const until = Math.floor(snapshot.now);
+    filters.set("until", until);
+    filters.set("from", Math.min(until - 1, Math.max(until - 86_400, Number(filters.get("from")))));
+    const data = await $.getJSON(document.body.dataset.apiurl + "/stats/dns/findings?" + filters);
+    return dnsInsights.correlate(data, params);
   }
 
   function queryActions(params, all = false) {
@@ -411,9 +398,7 @@ $(() => {
       result.textContent = "Checking the Query Log...";
       const key = params.toString();
       if (!correlations.has(key)) {
-        const url =
-          document.body.dataset.apiurl + "/queries?" + key + "&length=" + correlationLimit;
-        correlations.set(key, summarizeMatches(url, params));
+        correlations.set(key, summarizeMatches(params));
       }
 
       const request = correlations.get(key);
@@ -442,10 +427,7 @@ $(() => {
       area.append(
         sectionWithTitle(
           "Analyze Query Log",
-          hint(
-            `Checks up to ${number(correlationLimit)} recent matches.` +
-              (row ? "" : " Includes all servers.")
-          ),
+          hint("Checks matches from the last 24 hours." + (row ? "" : " Includes all servers.")),
           ...filters.map(filter =>
             queryActions(dnsInsights.queryFilter(snapshot, row, filter), !row)
           )

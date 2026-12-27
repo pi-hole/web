@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, dnsTraffic:false */
+/* global utils:false */
 "use strict";
 
 // Keep the analysis independent of rendering and network access. The tables
@@ -255,42 +255,6 @@ globalThis.dnsInsights = (function () {
     return row.servfail ? "reply=SERVFAIL" : undefined;
   }
 
-  // Count only attributes visible in the Query Log. FTL can mask one or both
-  // columns, even for part of the window after a privacy setting changes.
-  function queryCounts(queries) {
-    const names = new Map();
-    const clients = new Set();
-    let hiddenNames = false;
-    let hiddenClients = false;
-    let reverse = 0;
-    let overlap = 0;
-    for (const query of queries) {
-      const domain = query.domain?.toLowerCase();
-      const ip = query.client?.ip;
-      if (!dnsTraffic.known(domain)) {
-        hiddenNames = true;
-      } else {
-        names.set(domain, (names.get(domain) ?? 0) + 1);
-      }
-
-      if (!dnsTraffic.visible(ip)) {
-        hiddenClients = true;
-      } else {
-        clients.add(ip);
-      }
-
-      if (query.type === "PTR") {
-        reverse++;
-      }
-
-      if (query.dnssec === "BOGUS" && query.reply.type === "SERVFAIL") {
-        overlap++;
-      }
-    }
-
-    return { names, clients, hiddenNames, hiddenClients, reverse, overlap };
-  }
-
   function queryShare(part, count) {
     if (part < count) {
       return number(part) + " of " + number(count);
@@ -303,73 +267,29 @@ globalThis.dnsInsights = (function () {
     return count === 2 ? "Both" : "All " + number(count);
   }
 
-  function majorityName(names, count) {
-    for (const [name, hits] of names) {
-      if (hits > count / 2) {
-        return hits === count
-          ? `All were for ${name}.`
-          : `${number(hits)} of ${number(count)} were for ${name}.`;
-      }
-    }
-  }
-
-  function querySummary({
-    count,
-    recordsFiltered,
-    internal,
-    names,
-    clients,
-    hiddenNames,
-    hiddenClients,
-  }) {
+  function correlationCounts({ names, clients, visible, ds, dnskey }, count) {
+    const internal = ds + dnskey;
     const parts = [
-      count < recordsFiltered
-        ? `Newest ${number(count)} of ${number(recordsFiltered)} matches`
-        : count === 1
-          ? "1 logged query"
-          : number(count) + " logged queries",
-      hiddenNames
+      count === 1 ? "1 logged query" : number(count) + " logged queries",
+      visible < count
         ? "names hidden or incomplete"
-        : number(names.size) + (names.size === 1 ? " name" : " names"),
+        : number(names) + (names === 1 ? " name" : " names"),
     ];
-
-    if (internal.length > 0) {
-      const types = [...new Set(internal.map(q => q.type))].join(" and ");
-      parts.push(
-        number(internal.length) +
-          " internal " +
-          types +
-          (internal.length === 1 ? " check" : " checks")
-      );
+    if (internal) {
+      const types = [ds && "DS", dnskey && "DNSKEY"].filter(Boolean).join(" and ");
+      parts.push(number(internal) + " internal " + types + (internal === 1 ? " check" : " checks"));
     } else {
       parts.push(
-        hiddenClients
+        visible < count
           ? "client IPs hidden or incomplete"
-          : number(clients.size) + (clients.size === 1 ? " client IP" : " client IPs")
+          : number(clients) + (clients === 1 ? " client IP" : " client IPs")
       );
     }
 
-    return parts;
+    return parts.join(" · ") + ".";
   }
 
-  function correlate({ queries, recordsFiltered }, filter) {
-    const count = queries.length;
-    if (!count) {
-      return "No matching entries in the Query Log.";
-    }
-
-    const { names, clients, hiddenNames, hiddenClients, reverse, overlap } = queryCounts(queries);
-    const internal = queries.filter(q => q.client && dnsTraffic.keyQuery(q));
-    const parts = querySummary({
-      count,
-      recordsFiltered,
-      internal,
-      names,
-      clients,
-      hiddenNames,
-      hiddenClients,
-    });
-    const text = [parts.join(" · ") + "."];
+  function responseNotes(text, { overlap, reverse, majority, hits, visible }, count, filter) {
     if (overlap) {
       text.push(
         queryShare(overlap, count) +
@@ -387,21 +307,49 @@ globalThis.dnsInsights = (function () {
 
     if (reverse > count / 2 && filter.get("reply") === "NXDOMAIN") {
       text.push("Often devices without a name. Check local records.");
-    } else if (!hiddenNames && count > 1) {
-      const main = majorityName(names, count);
-      if (main) {
-        text.push(main);
-      }
+    } else if (visible === count && count > 1 && majority) {
+      text.push(
+        hits === count
+          ? `All were for ${majority}.`
+          : `${number(hits)} of ${number(count)} were for ${majority}.`
+      );
+    }
+  }
+
+  function correlate({ findings, records: count, hidden, limited, partial }, filter) {
+    if (hidden) {
+      return "Hidden by privacy settings.";
     }
 
-    if (filter.has("dnssec") && internal.length === count) {
+    if (limited) {
+      return "Too many entries. Pick a shorter period.";
+    }
+
+    if (!count) {
+      return "No matching entries in the Query Log.";
+    }
+
+    const { ds, dnskey, zone, target, visible } = findings;
+    const internal = ds + dnskey;
+    const text = [correlationCounts(findings, count)];
+    responseNotes(text, findings, count, filter);
+    if (partial) {
+      text.push("The log covers only part of this time.");
+    }
+
+    if (
+      zone &&
+      visible === count &&
+      filter.has("upstream") &&
+      (filter.has("dnssec") || filter.get("reply") === "SERVFAIL")
+    ) {
       text.push(
-        "These are Pi-hole's own DNSSEC checks.",
-        keyAdvice(
-          internal.some(q => q.type === "DS"),
-          internal.some(q => q.type === "DNSKEY")
-        )
+        `Conditional forwarding sends ${zone} to ${target}. Check that server, not the general upstreams.`
       );
+    }
+
+    if (filter.has("dnssec") && internal === count) {
+      text.push("These are Pi-hole's own DNSSEC checks.", keyAdvice(ds, dnskey));
     }
 
     return text.join(" ");
