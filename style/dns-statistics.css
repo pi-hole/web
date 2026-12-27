@@ -21,6 +21,7 @@
   border: 0;
   background: none;
   cursor: help;
+  -webkit-text-decoration: underline dotted;
   text-decoration: underline dotted;
   text-underline-offset: 0.2em;
 }
