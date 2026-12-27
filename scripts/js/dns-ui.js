@@ -122,7 +122,8 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
       const findings = element("ul", undefined, "dns-findings list-unstyled");
       const [name] = cells;
       const row = body.insertRow();
-      const th = element("th", name);
+      const th = element("th");
+      th.append(name);
       th.scope = "row";
       row.append(th);
       for (const i of visible) {

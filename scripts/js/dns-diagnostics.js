@@ -203,12 +203,9 @@ globalThis.dnsDiagnostics = (function () {
     const sorted = m.clients.toSorted(
       (a, b) => b.failed - a.failed || b.pending - a.pending || b.slow - a.slow || b.count - a.count
     );
-    const button = c => {
-      const action = element(
-        "button",
-        "Analyze " + (c.name || c.ip),
-        "btn btn-sm btn-link ps-0 text-break"
-      );
+    const button = (c, text = "Analyze " + (c.name || c.ip)) => {
+      const action = element("button", text, "btn btn-sm btn-link p-0 text-start text-break");
+      action.setAttribute("aria-label", "Analyze " + (c.name || c.ip));
       action.type = "button";
       action.addEventListener("click", () => select(c.ip));
       return action;
@@ -234,16 +231,23 @@ globalThis.dnsDiagnostics = (function () {
       parts.push(box);
     }
 
-    if (!range.client_ip && sorted.length > 0) {
-      const top = sorted.slice(0, 10);
+    const affected = sorted.filter(c => c.slow || c.failed || c.pending);
+    if (!range.client_ip && affected.length > 0) {
+      const top = affected.slice(0, 10);
       parts.push(
         sectionWithTitle(
-          "Affected clients",
+          "Clients with problems",
           table(
             ["Client", "Timed", "Slow", "Failed", "No reply", "Blocked"],
-            top.map(c => [clientLabel(c), c.count, c.slow, c.failed, c.pending, c.blocked])
-          ),
-          ...top.map(c => button(c))
+            top.map(c => [
+              button(c, clientLabel(c)),
+              c.count,
+              c.slow,
+              c.failed,
+              c.pending,
+              c.blocked,
+            ])
+          )
         )
       );
     }

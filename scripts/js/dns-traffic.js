@@ -12,6 +12,8 @@ globalThis.dnsTraffic = (function () {
   const limit = 1000;
   const number = value => value.toLocaleString();
   const clock = time => new Date(time * 1000).toLocaleTimeString();
+  const span = seconds =>
+    seconds >= 120 ? number(Math.round(seconds / 60)) + " minutes" : number(seconds) + " seconds";
   const known = name => Boolean(name && name !== "hidden" && !name.includes("*"));
   const visible = ip => Boolean(ip && ip !== "0.0.0.0" && ip !== "::");
   const remote = q =>
@@ -274,6 +276,7 @@ globalThis.dnsTraffic = (function () {
     limit,
     number,
     clock,
+    span,
     known,
     visible,
     timed,

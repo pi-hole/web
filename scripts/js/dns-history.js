@@ -136,13 +136,9 @@ globalThis.dnsHistory = (function () {
         return;
       }
 
-      if (records.every(r => !same(r, initial))) {
-        records.unshift(initial);
-      }
-
       const button = element(
         "button",
-        "Verify improvement",
+        "Save for later check",
         "btn btn-sm btn-outline-secondary ms-2 mt-1"
       );
       button.type = "button";
@@ -168,7 +164,7 @@ globalThis.dnsHistory = (function () {
           records = [latest, ...records.filter(r => !same(latest, r))].slice(0, 20);
           const stored = render(fresh);
           message.textContent = stored
-            ? "Saved. After your change, refresh."
+            ? "Saved. Refresh after your change to compare."
             : "Allow local storage to save this check.";
         } catch {
           message.textContent = "Could not save. Try again.";

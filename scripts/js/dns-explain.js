@@ -57,6 +57,14 @@ globalThis.explainDnsQuery = (function () {
       return "Pi-hole retried this lookup.";
     }
 
+    if (q.status === "SPECIAL_DOMAIN") {
+      return "Pi-hole answered this special name itself.";
+    }
+
+    if (q.status === "DBBUSY") {
+      return "Blocked because the list database was busy.";
+    }
+
     return "Unknown how this request was handled.";
   }
 
@@ -127,7 +135,9 @@ globalThis.explainDnsQuery = (function () {
       until: q.time + 0.001,
       ...disk,
     });
-    const same = data.rows.filter(row => row.type === q.type && row.time <= q.time);
+    const same = data.rows.filter(
+      row => row.type === q.type && row.time <= q.time && row.id !== q.id
+    );
     if (same.length === 0) {
       return "No other lookups of this name in the last hour.";
     }
@@ -148,7 +158,7 @@ globalThis.explainDnsQuery = (function () {
     if (repeats.length > 1) {
       notes.push(
         `${number(repeats.length)} came from this client.` +
-          (gap ? ` It repeats about every ${number(gap)} seconds.` : "")
+          (gap ? ` It repeats about every ${dnsTraffic.span(gap)}.` : "")
       );
     }
 

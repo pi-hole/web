@@ -21,9 +21,11 @@ globalThis.dnsInsights = (function () {
   const ms = value =>
     value === undefined
       ? "—"
-      : (value > 0 && value < 0.01
-          ? "<0.01"
-          : value.toLocaleString(undefined, { maximumFractionDigits: 2 })) + " ms";
+      : value >= 1000
+        ? (value / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " s"
+        : (value > 0 && value < 0.01
+            ? "<0.01"
+            : value.toLocaleString(undefined, { maximumFractionDigits: 2 })) + " ms";
   const mean = row => (row.replies ? ms(row.total_ms / row.replies) : "—");
   const age = (timestamp, now) => {
     if (!timestamp) {
@@ -32,8 +34,7 @@ globalThis.dnsInsights = (function () {
 
     const seconds = Math.max(0, now - timestamp);
     if (seconds < 1) {
-      const elapsed = Math.floor(seconds * 1000 + 0.0005);
-      return elapsed < 1 ? "<1 ms ago" : number(Math.min(elapsed, 999)) + " ms ago";
+      return "Just now";
     }
 
     if (seconds < 60) {
@@ -203,7 +204,7 @@ globalThis.dnsInsights = (function () {
     row.conns_dead_on_reuse
       ? `${number(row.conns_dead_on_reuse)} connections had closed before reuse. Usually harmless.`
       : row.conns_reaped_idle
-        ? `${number(row.conns_reaped_idle)} idle connections were closed. This is normal.`
+        ? `${number(row.conns_reaped_idle)} idle connections were closed.`
         : "Few queries can explain this.";
 
   function queryFilter(snapshot, row, filter) {

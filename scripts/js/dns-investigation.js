@@ -145,7 +145,7 @@ globalThis.dnsInvestigation = (function () {
     for (const group of groups.slice(0, 3)) {
       const { first, last, interval, kind, count, related, recovery } = group;
       const panel = element("section", undefined, "dns-note");
-      const frequency = interval ? ` about every ${number(interval)} seconds` : "";
+      const frequency = interval ? ` about every ${dnsTraffic.span(interval)}` : "";
       const when =
         clock(first.time) === clock(last.time)
           ? "at " + clock(first.time)
@@ -221,8 +221,9 @@ globalThis.dnsInvestigation = (function () {
   function timeline({ element, hint }, data, range) {
     const from = data.partial ? Math.floor(data.rows[0].time) : range.from;
     const bins = dnsTraffic.timeline(data.rows, from, range.until);
+    const since = data.partial ? [hint(`Only since ${clock(from)}.`)] : [];
     if (bins.length === 0) {
-      return [hint("No problems in this period.")];
+      return [hint("No problems in this period."), ...since];
     }
 
     const largest = Math.max(...bins.map(b => b.count));
@@ -258,6 +259,7 @@ globalThis.dnsInvestigation = (function () {
       hint(
         `Busiest at ${clock(peak.start)} with ${number(largest)} ${largest === 1 ? "problem" : "problems"}.`
       ),
+      ...since,
       chart,
     ];
   }
@@ -282,13 +284,19 @@ globalThis.dnsInvestigation = (function () {
         element(
           "p",
           current.failed || current.pending
-            ? `${number(current.failed)} failed and ${number(current.pending)} got no reply.`
-            : "No failures or missing replies.",
+            ? `${number(current.failed)} address lookups failed and ${number(current.pending)} got no reply.`
+            : "No failed address lookups.",
           "mt-2 mb-1"
         )
       );
     } else {
-      parts.push(hint("No client lookups to analyze."));
+      parts.push(
+        hint(
+          current.records
+            ? "No lookups from other devices. The privacy level may hide them."
+            : "No client lookups to analyze."
+        )
+      );
     }
 
     if (current.count) {
@@ -314,7 +322,7 @@ globalThis.dnsInvestigation = (function () {
     if (totals.refreshes) {
       parts.push(
         hint(
-          `${number(totals.slowRefreshes)} of ${number(totals.refreshes)} background updates were slow.`
+          `Since startup, ${number(totals.slowRefreshes)} of ${number(totals.refreshes)} background updates were slow.`
         )
       );
     }
@@ -364,11 +372,12 @@ globalThis.dnsInvestigation = (function () {
           })
         ),
         hint(
-          Math.min(v4, v6) < 20
-            ? "Not enough replies to compare."
-            : Math.abs(diff) < 1
-              ? "IPv4 and IPv6 are equally fast."
-              : `${diff > 0 ? "IPv6" : "IPv4"} replies were ${ms(Math.abs(diff))} faster on average.`
+          "Since startup. " +
+            (Math.min(v4, v6) < 20
+              ? "Not enough replies to compare."
+              : Math.abs(diff) < 1
+                ? "IPv4 and IPv6 are equally fast."
+                : `${diff > 0 ? "IPv6" : "IPv4"} replies were ${ms(Math.abs(diff))} faster on average.`)
         )
       );
     }

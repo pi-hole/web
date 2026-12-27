@@ -14,6 +14,7 @@ $(() => {
   const refresh = document.querySelector("#dns-refresh");
   const error = document.querySelector("#dns-error");
   let snapshot;
+  let unusedServers = 0;
   let tracking;
   const endpoint = row => dnsInsights.serverName(row, snapshot.upstreams);
   const {
@@ -75,7 +76,6 @@ $(() => {
     "Upstream expiry": "The server answered from its own expired cache.",
     "DNSSEC failures": "Answers Pi-hole could not verify.",
     "Share of replies": "Share of replies that failed DNSSEC.",
-    "Failures/min": "DNSSEC failures per minute since start.",
     "Error streak": "Errors in a row from this server.",
     Recoveries: "How often a good reply ended an error streak.",
     "Last good reply": "Time since the last good answer.",
@@ -83,7 +83,6 @@ $(() => {
     "Ordinary cache": "Lookups answered from a record that was still valid.",
     "Cache optimizer": "Answered right away while Pi-hole fetched an update.",
     "Early evictions": "Valid records removed to make room.",
-    "Evictions per 100 inserts": "Early removals per 100 new records.",
     "Share ≤ 30 s": "Share of replies with 30 s or less left.",
     "Positive TTL": "Replies that can be cached for a while.",
     "Zero TTL": "The reply cannot be cached.",
@@ -258,8 +257,7 @@ $(() => {
       scale.append(element("span", number(i * step) + " ms"));
     }
 
-    const clock = time =>
-      time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const clock = time => time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     for (const point of points) {
       const button = element("button");
       button.type = "button";
@@ -326,15 +324,17 @@ $(() => {
     return charts;
   }
 
-  const rate = count =>
-    snapshot.uptime >= 60
-      ? ((60 * count) / snapshot.uptime).toLocaleString(undefined, { maximumFractionDigits: 2 })
-      : "—";
+  // With all-servers, a server only wins the race when the others are slower still.
+  const rarelyUsed = row => snapshot.all_servers && row.sent >= 20 && row.replies < row.sent * 0.05;
 
   function slowFinding(row) {
     const value = percent(row.slow, row.replies);
     if (!slowWarning(row)) {
       return value;
+    }
+
+    if (rarelyUsed(row)) {
+      return check(value, "info", "Rarely used. Another server usually answers first.");
     }
 
     const timing = `${number(row.slow)} of ${number(row.replies)} replies were slow, the slowest took ${ms(row.max_ms)}. `;
@@ -488,12 +488,7 @@ $(() => {
   }
 
   function replyCount(row) {
-    if (
-      !snapshot.all_servers ||
-      row.sent < 20 ||
-      row.replies >= row.sent * 0.05 ||
-      socketWarning(row)
-    ) {
+    if (row.sent < 20 || row.replies >= row.sent * 0.1 || socketWarning(row)) {
       return row.replies;
     }
 
@@ -511,7 +506,13 @@ $(() => {
       snapshot.now - Math.max(...rows.map(row => row.last_at)) <= 3600 &&
       !unansweredWarning(snapshot.resolver) &&
       sum(rows, "slow") < replies * 0.05 &&
-      rows.every(row => !slowWarning(row) && !failures(row) && !row.bogus && !row.connection_errors)
+      rows.every(
+        row =>
+          (!slowWarning(row) || rarelyUsed(row)) &&
+          !failures(row) &&
+          !row.bogus &&
+          !row.connection_errors
+      )
     );
   }
 
@@ -520,7 +521,7 @@ $(() => {
     const label = document.querySelector("#dns-retention");
     label.hidden = false;
     if (saved.partial) {
-      label.textContent = "Some hourly data is missing. Check the FTL log.";
+      label.textContent = "Some hourly data is missing.";
     } else if (!saved.enabled) {
       label.textContent = "Hourly history is off, so these figures reset when FTL restarts.";
     } else {
@@ -585,6 +586,16 @@ $(() => {
     const replies = sum(rows, "replies");
     hideHelp();
     area.replaceChildren();
+    if (unusedServers) {
+      area.append(
+        hint(
+          unusedServers === 1
+            ? "1 unused server hidden."
+            : `${unusedServers} unused servers hidden.`
+        )
+      );
+    }
+
     if (rows.length === 0) {
       area.append(note("No upstream replies since FTL started."));
       upstreamHistory(area, rows);
@@ -698,7 +709,6 @@ $(() => {
       Replies: row => row.replies,
       "DNSSEC failures": validationFailures,
       "Share of replies": row => percent(row.bogus, row.replies),
-      "Failures/min": row => rate(row.bogus),
     });
 
     if (healthyReplies(rows, replies)) {
@@ -787,11 +797,7 @@ $(() => {
       endpoint(row),
       count,
       row.refresh_positive,
-      check(
-        short,
-        row.refresh_positive >= 20 && row.refresh_short >= row.refresh_positive / 2 && "info",
-        `${number(row.refresh_short)} of ${number(row.refresh_positive)} updates expire within 30 seconds. This is normal.`
-      ),
+      short,
       check(
         row.refresh_zero,
         repeated(row.refresh_zero, count, 0.1) && "info",
@@ -984,7 +990,7 @@ $(() => {
       section.append(
         title("Cache size"),
         table(
-          ["Capacity", "Records inserted", "Early evictions", "Evictions per 100 inserts"],
+          ["Capacity", "Records inserted", "Early evictions"],
           [
             [
               number(capacity) + " entries",
@@ -995,7 +1001,6 @@ $(() => {
                 `${number(evicted)} valid entries were removed early. Try a larger cache in Settings > All settings.`,
                 { watch: ["evictions"] }
               ),
-              inserted ? number((100 * evicted) / inserted) : "—",
             ],
           ]
         ),
@@ -1087,12 +1092,12 @@ $(() => {
       row.timeouts,
       check(
         row.setup_failed,
-        !problem && row.setup_failed >= 3 && "info",
-        `${number(row.setup_failed)} connection attempts failed. Check the FTL log.`
+        !problem && repeated(row.setup_failed, row.conns_opened + row.setup_failed, 0.05) && "info",
+        "Some new connections failed. If lookups fail, check that the firewall allows this port."
       ),
       check(
         pooled(row) ? percent(row.queries_reused, row.queries_total) : "Per query",
-        lowReuse(row) && !problem && "info",
+        lowReuse(row) && !problem && !row.conns_reaped_idle && "info",
         reuseAdvice(row)
       ),
       setup(row),
@@ -1277,7 +1282,10 @@ $(() => {
             ? snapshot
             : undefined;
         correlations.clear();
-        snapshot = data;
+        // A server tried only briefly, e.g., before a settings change, adds empty rows.
+        const unused = data.upstreams.filter(r => r.sent < 3 && data.now - r.last_at > 3600);
+        unusedServers = unused.length;
+        snapshot = { ...data, upstreams: data.upstreams.filter(r => !unused.includes(r)) };
         retention();
         error.hidden = true;
         tracking = dnsHistory.begin(snapshot, { element, hint });
@@ -1289,7 +1297,7 @@ $(() => {
         if (!analysisMounted) {
           dnsInvestigation.mount(
             { element, title, hint, table, metrics, insight, sectionWithTitle },
-            data
+            snapshot
           );
           analysisMounted = true;
         }

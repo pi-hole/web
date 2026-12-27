@@ -111,7 +111,20 @@ globalThis.dnsFailures = (function () {
         ];
       }
 
-      return ["Single-label hostname", "Check the device's search domain."];
+      const zones = [
+        ...new Set(
+          (config.revServers ?? [])
+            .map(r => r.split(","))
+            .filter(r => r[0] === "true" && r[3])
+            .map(r => normalize(r[3]))
+        ),
+      ];
+      return [
+        "Single-label hostname",
+        zones.length === 1
+          ? `Add ${zones[0]} to this device's search domains.`
+          : "Check the device's search domain.",
+      ];
     }
 
     if ((local || rule) && external && q.status === "FORWARDED") {
@@ -194,7 +207,10 @@ globalThis.dnsFailures = (function () {
       }
 
       seen.add(q.domain);
-      const time = new Date(q.time * 1000).toLocaleString();
+      const time =
+        Date.now() / 1000 - q.time < 86_400
+          ? dnsTraffic.clock(q.time)
+          : new Date(q.time * 1000).toLocaleString();
       const source =
         q.upstream ??
         (["CACHE", "CACHE_STALE"].includes(q.status) ? "Cache" : "No upstream recorded");
@@ -232,15 +248,6 @@ globalThis.dnsFailures = (function () {
       const parts = [heading];
       if (results.length > 0) {
         parts.push(hint("Grouped by likely cause."));
-      }
-
-      const evidence = data.clients?.validation;
-      if (evidence && (evidence.servfail || evidence.refused || evidence.nxdomain)) {
-        parts.push(
-          hint(
-            `${number(evidence.servfail)} SERVFAIL, ${number(evidence.refused)} REFUSED, ${number(evidence.nxdomain)} not found.`
-          )
-        );
       }
 
       if (page.partial) {
