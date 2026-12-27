@@ -364,6 +364,7 @@ globalThis.dnsTraffic = (function () {
     span,
     known,
     visible,
+    remote,
     timed,
     completed,
     unanswered,

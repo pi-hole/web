@@ -55,7 +55,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                     <section class="tab-pane" id="dns-cache" role="tabpanel" aria-labelledby="cache-tab" tabindex="0"></section>
                     <section class="tab-pane" id="dns-encryption" role="tabpanel" aria-labelledby="encryption-tab" tabindex="0"></section>
                     <section class="tab-pane" id="dns-traffic" role="tabpanel" aria-labelledby="traffic-tab" tabindex="0">
-                        <p>Compare two periods to find slow or failed lookups.</p>
+                        <p>Paste a website's URL and pick the device to check whether DNS slows it down. Leave both empty to check the whole network.</p>
                         <div id="dns-investigate"></div>
                     </section>
                 </div>

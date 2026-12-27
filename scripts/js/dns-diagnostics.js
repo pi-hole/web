@@ -125,7 +125,7 @@ globalThis.dnsDiagnostics = (function () {
     return { panel: box, client, domain, reset, filters, addClients };
   }
 
-  function diagnosis(m) {
+  function diagnosis(m, client, rows = []) {
     if (m.partial) {
       return "Only part of this period is in the Query Log.";
     }
@@ -154,7 +154,24 @@ globalThis.dnsDiagnostics = (function () {
       return "No address answer found.";
     }
 
-    return "DNS looks fine. The delay is likely elsewhere.";
+    const replies = rows.filter(
+      q =>
+        dnsTraffic.remote(q) &&
+        ["A", "AAAA", "HTTPS"].includes(q.type) &&
+        ["FORWARDED", "CACHE", "CACHE_STALE"].includes(q.status) &&
+        timed(q)
+    );
+    const max = Math.max(0, ...replies.map(q => q.reply.time));
+    if (max > 0.1 || replies.some(q => dnsTraffic.failed(q))) {
+      return "New replies arrived during the check. Analyze again.";
+    }
+
+    // Name the slowest lookup only when the detailed rows cover all of them.
+    const timing = replies.length === m.count ? ` The slowest lookup took ${ms(max * 1000)}.` : "";
+    const next = client
+      ? " Try another browser on this device, then another device."
+      : " Select the device to narrow it down.";
+    return "DNS looks fine." + timing + " The delay is likely elsewhere." + next;
   }
 
   function deviceSummary(m) {
@@ -317,9 +334,24 @@ globalThis.dnsDiagnostics = (function () {
       const box = element("section", undefined, "dns-note");
       box.append(
         element("strong", scoped),
-        element("p", range.domain ? diagnosis(data.clients) : deviceSummary(data.clients), "mb-1"),
-        link("Open matching Query Log", range)
+        element(
+          "p",
+          range.domain
+            ? diagnosis(data.clients, range.client_ip, data.rows)
+            : deviceSummary(data.clients),
+          "mb-1"
+        )
       );
+      const device = data.device;
+      if (device && !device.partial) {
+        box.append(
+          hint(
+            `All lookups of this device: ${number(device.slow)} of ${number(device.count)} slow, ${number(device.failed)} failed.`
+          )
+        );
+      }
+
+      box.append(link("Open matching Query Log", range));
       parts.push(box);
     }
 

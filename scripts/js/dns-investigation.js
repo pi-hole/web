@@ -443,11 +443,23 @@ globalThis.dnsInvestigation = (function () {
     }
 
     const context = range.client_ip || range.domain ? [] : extraSignals(ui, snapshot, forwarded);
+    if (range.domain && range.client_ip) {
+      try {
+        data.device = await measure({
+          from: range.from,
+          until: range.until,
+          client_ip: range.client_ip,
+        });
+      } catch {
+        // The site result is useful even if the device comparison is unavailable.
+      }
+    }
+
     return [
+      ...(await dnsDiagnostics.evidence(ui, range, data, logLink)),
       ...ui.waits(data.clients, snapshot),
       ...dnsFailures.validation(ui, data.clients),
       ...dnsFailures.blockedChecks(ui, data.clients),
-      ...(await dnsDiagnostics.evidence(ui, range, data, logLink)),
       ...clientImpact(ui, data, data.prior, range),
       ...repeatAdvice(ui, data),
       ...(await dnsFailures.render(ui, range, data, { rules, link: logLink })),
