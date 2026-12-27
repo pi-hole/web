@@ -27,6 +27,11 @@ globalThis.dnsFailures = (function () {
           "Search domain added",
           `The device also got an address for ${q.base}, so it probably added its search domain ${q.zone}. Usually harmless.`,
         ];
+      case "validation_abandoned":
+        return [
+          "DNSSEC check stopped",
+          "Pi-hole could not finish validation. Check the FTL log at the time shown for a work limit or a failed key lookup. Keep DNSSEC enabled.",
+        ];
       case "internal_dnssec":
         return [
           "Internal DNSSEC check failed",

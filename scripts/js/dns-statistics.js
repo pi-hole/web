@@ -74,6 +74,7 @@ $(() => {
     "Socket errors": "Network errors while talking to the server.",
     Truncated: "The reply was too large and came back incomplete.",
     "Upstream expiry": "The server answered from its own expired cache.",
+    "Checks stopped": "Validation stopped before a verdict.",
     "Upstream SERVFAIL": "DNSSEC failures caused by a server error.",
     "DNSSEC failures": "Answers Pi-hole could not verify.",
     "Share of replies": "Share of replies that failed DNSSEC.",
@@ -502,6 +503,7 @@ $(() => {
           (!slowWarning(row) || rarelyUsed(row)) &&
           !failures(row) &&
           !row.bogus &&
+          !row.abandoned &&
           !row.connection_errors
       )
     );
@@ -741,10 +743,12 @@ $(() => {
       {
         Replies: row => row.replies,
         "DNSSEC failures": validationFailures,
+        "Checks stopped": row =>
+          check(row.abandoned ?? 0, row.abandoned && "info", "Check the FTL log."),
         "Upstream SERVFAIL": row => row.upstream_servfail ?? 0,
         "Share of replies": row => percent(row.bogus, row.replies),
       },
-      ["Upstream SERVFAIL"]
+      ["Checks stopped", "Upstream SERVFAIL"]
     );
 
     if (healthyReplies(rows, replies)) {

@@ -18,7 +18,9 @@ globalThis.dnsTraffic = (function () {
   const remote = q =>
     visible(q.client.ip) && q.client.ip !== "::1" && !q.client.ip.startsWith("127.");
   // A truncated UDP reply is followed by the same request over TCP.
-  const completed = q => q.dnssec === "TRUNCATED" || !["NONE", "UNKNOWN"].includes(q.reply.type);
+  const rejected = q => ["BOGUS", "ABANDONED"].includes(q.dnssec);
+  const completed = q =>
+    rejected(q) || q.dnssec === "TRUNCATED" || !["NONE", "UNKNOWN"].includes(q.reply.type);
   const unanswered = q => !completed(q);
   // Validating resolvers, browsers and reverse lookups ask for names that
   // may not exist. A missing name is the expected answer there.
@@ -27,7 +29,7 @@ globalThis.dnsTraffic = (function () {
     (["DS", "DNSKEY", "PTR"].includes(q.type) || /^_\d+\._[a-z]+\./u.test(q.domain));
   const timed = q => q.dnssec !== "TRUNCATED" && completed(q) && q.reply.time > 0;
   const slow = q => timed(q) && q.reply.time > 0.1;
-  const failed = q => ["REFUSED", "SERVFAIL"].includes(q.reply.type) || q.dnssec === "BOGUS";
+  const failed = q => ["REFUSED", "SERVFAIL"].includes(q.reply.type) || rejected(q);
   const keyQuery = q => q.client.ip === "::" && ["DS", "DNSKEY"].includes(q.type);
   const median = values => {
     const sorted = values.toSorted((a, b) => a - b);

@@ -73,6 +73,11 @@ globalThis.explainDnsQuery = (function () {
     }
 
     switch (q.dnssec) {
+      case "ABANDONED": {
+        notes.push("DNSSEC checking stopped before a verdict. See the FTL log.");
+        break;
+      }
+
       case "BOGUS": {
         notes.push("DNSSEC validation failed.");
 
