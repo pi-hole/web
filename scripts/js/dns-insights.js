@@ -449,6 +449,15 @@ globalThis.dnsInsights = (function () {
     }
   }
 
+  function linkChanges(link, before) {
+    const delta = key => (before && link[key] >= before[key] ? link[key] - before[key] : 0);
+    return {
+      carrier: delta("carrier_changes"),
+      errors: delta("rx_errors") + delta("tx_errors"),
+      weak: link.running && link.wifi && link.dbm <= -75,
+    };
+  }
+
   function matchingPool(row, snapshot) {
     const [scheme, address] = row.endpoint.split("://");
     if (
@@ -482,6 +491,7 @@ globalThis.dnsInsights = (function () {
   }
 
   return {
+    linkChanges,
     incidentEvidence,
     parallelResult,
     correlate,

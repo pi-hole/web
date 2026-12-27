@@ -183,7 +183,9 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
 
     const counts = [];
     if (match.setup) {
-      counts.push(`${number(match.setup)} failed ${match.setup === 1 ? "connection" : "connections"}`);
+      counts.push(
+        `${number(match.setup)} failed ${match.setup === 1 ? "connection" : "connections"}`
+      );
     }
 
     if (match.exchanges) {
@@ -229,8 +231,50 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     return [
       title("Long waits for DNS replies"),
       table(["Started", "Server", "Lookups", "Longest lookup", "Time waiting"], rows),
-      hint(`Waits of 4 seconds or more since ${when(data.from)}. Other lookups may have worked meanwhile.`),
+      hint(
+        `Waits of 4 seconds or more since ${when(data.from)}. Other lookups may have worked meanwhile.`
+      ),
     ];
+  }
+
+  // Pi-hole's own interfaces only. Counter changes need a refresh to compare.
+  function networkLinks(snapshot, previous) {
+    const parts = [];
+    for (const link of snapshot.links ?? []) {
+      const before = previous?.links?.find(item => item.name === link.name);
+      const change = dnsInsights.linkChanges(link, before);
+      if (change.weak) {
+        parts.push(
+          insight(
+            "Pi-hole's Wi-Fi signal is weak",
+            "If lookups are slow, move Pi-hole closer to the router or use a cable.",
+            "warning"
+          )
+        );
+      }
+
+      if (change.carrier) {
+        parts.push(
+          insight(
+            "Pi-hole's network connection dropped",
+            `${number(change.carrier)} ${change.carrier === 1 ? "time" : "times"} on ${link.name} since the last refresh. Check the cable or Wi-Fi.`,
+            "warning"
+          )
+        );
+      }
+
+      if (change.errors) {
+        parts.push(
+          insight(
+            "New network errors on " + link.name,
+            "Check the cable or Wi-Fi, then refresh to compare.",
+            "warning"
+          )
+        );
+      }
+    }
+
+    return parts.length > 0 ? [title("Pi-hole's network connection"), ...parts] : [];
   }
 
   return {
@@ -244,5 +288,6 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     sectionWithTitle,
     table,
     waits,
+    networkLinks,
   };
 };

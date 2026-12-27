@@ -98,11 +98,19 @@ $(() => {
     Fallback: "A saved session was declined, so a full handshake followed.",
   };
 
-  const { sectionWithTitle, element, title, hint, note, metrics, check, insight, table, waits } = dnsUi(
-    queryActions,
-    (box, kind, row) => tracking.attach(box, kind, row),
-    help
-  );
+  const {
+    sectionWithTitle,
+    element,
+    title,
+    hint,
+    note,
+    metrics,
+    check,
+    insight,
+    table,
+    waits,
+    networkLinks,
+  } = dnsUi(queryActions, (box, kind, row) => tracking.attach(box, kind, row), help);
 
   // One text-only tooltip for the current label, including labels on narrow screens.
   let tooltip;
@@ -1067,6 +1075,7 @@ $(() => {
       lifetimes(measurements, bins, suffix),
       optimizer(rows, resolver),
       addressChanges(measurements, suffix),
+      ...networkLinks(snapshot, previous),
       validation
     );
     dnsFailures
