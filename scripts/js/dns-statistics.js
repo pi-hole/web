@@ -98,7 +98,7 @@ $(() => {
     Fallback: "A saved session was declined, so a full handshake followed.",
   };
 
-  const { sectionWithTitle, element, title, hint, note, metrics, check, insight, table } = dnsUi(
+  const { sectionWithTitle, element, title, hint, note, metrics, check, insight, table, waits } = dnsUi(
     queryActions,
     (box, kind, row) => tracking.attach(box, kind, row),
     help
@@ -581,6 +581,39 @@ $(() => {
     return true;
   }
 
+  let latestWaits;
+  function showWaits(area, rows) {
+    const current = snapshot;
+    const until = Math.floor(current.now);
+    const seconds = Math.min(86_400, current.recent.window);
+    if (!seconds) {
+      return;
+    }
+
+    const panel = element("section");
+    const selected = server.value ? rows[0] : undefined;
+    area.append(panel);
+    // Reuse the aggregate for the server selector. Never fetch client details
+    // or individual queries on the overview.
+    const params = new URLSearchParams({ from: until - seconds, until, incidents: true });
+    latestWaits ??= $.getJSON(document.body.dataset.apiurl + "/stats/dns/impact?" + params);
+    latestWaits
+      .done(data => {
+        if (current !== snapshot || !panel.isConnected) {
+          return;
+        }
+
+        const parts = waits(data, current, selected);
+        if (parts.length > 0) {
+          area.querySelector(".dns-success")?.remove();
+          panel.append(...parts);
+        }
+      })
+      .fail(() => {
+        panel.append(hint("Long waits could not be checked. Refresh to try again."));
+      });
+  }
+
   function latency() {
     const area = document.querySelector("#dns-latency");
     const rows = snapshot.upstreams.filter(row => !server.value || endpoint(row) === server.value);
@@ -600,6 +633,7 @@ $(() => {
     if (rows.length === 0) {
       area.append(note("No upstream replies since FTL started."));
       upstreamHistory(area, rows);
+      showWaits(area, rows);
       return;
     }
 
@@ -730,6 +764,7 @@ $(() => {
       );
     }
 
+    showWaits(area, rows);
     topic("Recovery", {
       "Last reply": row => age(row.last_at),
       "Last duration": row => ms(row.replies ? row.last_ms : undefined),
@@ -1289,6 +1324,7 @@ $(() => {
             ? snapshot
             : undefined;
         correlations.clear();
+        latestWaits = undefined;
         // A server tried only briefly, e.g., before a settings change, adds empty rows.
         const unused = data.upstreams.filter(r => r.sent < 3 && data.now - r.last_at > 3600);
         unusedServers = unused.length;
@@ -1303,7 +1339,7 @@ $(() => {
         // Mount once so a refresh keeps a finished analysis.
         if (!analysisMounted) {
           dnsInvestigation.mount(
-            { element, title, hint, table, metrics, insight, sectionWithTitle },
+            { element, title, hint, table, metrics, insight, sectionWithTitle, waits },
             snapshot
           );
           analysisMounted = true;

@@ -174,5 +174,75 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     return panel;
   }
 
-  return { element, title, hint, note, metrics, check, insight, sectionWithTitle, table };
+  function waitAdvice(match, event) {
+    if (!match) {
+      return event.names > 1
+        ? " Check the router and the server at this time."
+        : " Check whether other names were slow too.";
+    }
+
+    const counts = [];
+    if (match.setup) {
+      counts.push(`${number(match.setup)} failed ${match.setup === 1 ? "connection" : "connections"}`);
+    }
+
+    if (match.exchanges) {
+      counts.push(
+        `${number(match.exchanges)} failed ${match.transport} ${match.exchanges === 1 ? "lookup" : "lookups"}`
+      );
+    }
+
+    return ` Pi-hole also saw ${counts.join(" and ")} to this server then. Check the router's ${match.ipv6 ? "IPv6 " : ""}connection at this time.`;
+  }
+
+  // Overlapping waits for one server. Other lookups may have worked meanwhile.
+  function waits(data, snapshot, selected) {
+    const events = (data?.incidents ?? []).filter(
+      e =>
+        !selected ||
+        e.upstream === selected.endpoint + "#" + selected.port ||
+        (selected.endpoint.includes("://") && e.upstream === selected.endpoint)
+    );
+    if (events.length === 0) {
+      return [];
+    }
+
+    const seconds = value => value.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " s";
+    const when = time =>
+      snapshot.now - time < 86_400
+        ? new Date(time * 1000).toLocaleTimeString()
+        : new Date(time * 1000).toLocaleString();
+    const rows = events.map(e => {
+      const recovery = e.recovered ? "Fast again afterwards." : "No fast reply since.";
+      return [
+        when(e.start),
+        e.upstream,
+        e.count,
+        seconds(e.longest),
+        check(
+          seconds(e.end - e.start),
+          e.recovered || e.names === 1 ? "info" : "warning",
+          recovery + waitAdvice(dnsInsights.incidentEvidence(e, snapshot), e)
+        ),
+      ];
+    });
+    return [
+      title("Long waits for DNS replies"),
+      table(["Started", "Server", "Lookups", "Longest lookup", "Time waiting"], rows),
+      hint(`Waits of 4 seconds or more since ${when(data.from)}. Other lookups may have worked meanwhile.`),
+    ];
+  }
+
+  return {
+    element,
+    title,
+    hint,
+    note,
+    metrics,
+    check,
+    insight,
+    sectionWithTitle,
+    table,
+    waits,
+  };
 };

@@ -426,6 +426,7 @@ globalThis.dnsInvestigation = (function () {
 
     const context = range.client_ip || range.domain ? [] : extraSignals(ui, snapshot, forwarded);
     return [
+      ...ui.waits(data.clients, snapshot),
       ...dnsFailures.validation(ui, data.clients),
       ...dnsFailures.blockedChecks(ui, data.clients),
       ...(await dnsDiagnostics.evidence(ui, range, data, logLink)),
@@ -652,7 +653,7 @@ globalThis.dnsInvestigation = (function () {
         const prior = inspectClients ? await measure({ ...periods.previous, ...scope }) : undefined;
         const data = inspectClients ? await read(range) : undefined;
         const clients = await measure(
-          inspectClients ? { ...range, clients: true, validation: true } : range
+          inspectClients ? { ...range, clients: true, validation: true, incidents: true } : range
         );
         if (inspectClients) {
           if (!Array.isArray(clients.clients)) {

@@ -417,16 +417,47 @@ globalThis.dnsInsights = (function () {
 
   // DoH paths are private. Two resolvers can have the same visible address.
   // Never attribute one pool's successes to an ambiguous upstream.
-  function parallelResult(row, snapshot) {
+  // Only match a unique pool and a shared time interval. No names or query
+  // identifiers cross the proxy boundary. Failure samples have second precision.
+  function incidentEvidence(event, snapshot) {
+    const servers = snapshot.upstreams.filter(
+      row =>
+        row.endpoint + "#" + row.port === event.upstream ||
+        (row.endpoint.includes("://") && row.endpoint === event.upstream)
+    );
+    if (servers.length !== 1 || event.start < snapshot.now - snapshot.uptime) {
+      return;
+    }
+
+    const pool = matchingPool(servers[0], snapshot);
+    if (!pool?.failure_seconds) {
+      return;
+    }
+
+    const samples = pool.failure_seconds.filter(
+      item => item.at >= Math.floor(event.start) && item.at < Math.ceil(event.end)
+    );
+    const attempts = sum(samples, "setup");
+    const exchanges = sum(samples, "exchanges");
+    if (attempts || exchanges) {
+      return {
+        setup: attempts,
+        exchanges,
+        transport: pool.transport,
+        ipv6: pool.host.includes(":"),
+      };
+    }
+  }
+
+  function matchingPool(row, snapshot) {
     const [scheme, address] = row.endpoint.split("://");
-    const fallback = "Another server may have answered first.";
     if (
       !address ||
       snapshot.upstreams.some(
         other => other !== row && other.endpoint === row.endpoint && other.port === row.port
       )
     ) {
-      return fallback;
+      return;
     }
 
     const protocol = { tls: "DoT", https: "DoH", h3: "DoH3", doq: "DoQ", quic: "DoQ" }[scheme];
@@ -438,15 +469,20 @@ globalThis.dnsInsights = (function () {
         (address === pool.name + "@" + host || (pool.name === pool.host && address === host))
       );
     });
-    if (matches.length !== 1 || !matches[0].active || !matches[0].queries_total) {
-      return fallback;
+    return matches.length === 1 && matches[0].active ? matches[0] : undefined;
+  }
+
+  function parallelResult(row, snapshot) {
+    const pool = matchingPool(row, snapshot);
+    if (!pool?.queries_total) {
+      return "Another server may have answered first.";
     }
 
-    const pool = matches[0];
     return `${number(pool.queries_total)} ${pool.transport} exchanges with this server.`;
   }
 
   return {
+    incidentEvidence,
     parallelResult,
     correlate,
     keyAdvice,
