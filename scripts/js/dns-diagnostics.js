@@ -377,5 +377,112 @@ globalThis.dnsDiagnostics = (function () {
     return parts;
   }
 
-  return { hostname, controls, diagnosis, paths, devices, evidence };
+  // NONE can be a terminal result. UNKNOWN only says the log still lacks a reply.
+  function waiting(rows, now) {
+    return rows.filter(
+      q =>
+        q.status === "FORWARDED" &&
+        q.reply.type === "UNKNOWN" &&
+        ["A", "AAAA", "HTTPS"].includes(q.type) &&
+        known(q.domain) &&
+        dnsTraffic.remote(q) &&
+        now - q.time >= 4 &&
+        now - q.time < 30
+    );
+  }
+
+  function liveWatch({ element, table, hint }, filters, link, now) {
+    const panel = element("div");
+    const toggle = element("button", "Watch live", "btn btn-sm btn-outline-secondary");
+    toggle.type = "button";
+    const state = element("span", undefined, "small ms-2");
+    const last = element("div");
+    panel.append(toggle, state, hint("Shows lookups still waiting after 4 seconds."), last);
+    let watch;
+
+    function stop(clear = true) {
+      watch?.abort();
+      watch = undefined;
+      toggle.textContent = "Watch live";
+      state.textContent = clear ? "" : "Watch stopped.";
+      if (clear) {
+        last.replaceChildren();
+      }
+    }
+
+    async function poll(signal, scope, end) {
+      if (signal.aborted) {
+        return;
+      }
+
+      if (!panel.isConnected || document.hidden || !panel.closest(".tab-pane.active")) {
+        stop();
+        return;
+      }
+
+      const at = now();
+      if (at >= end) {
+        stop(false);
+        return;
+      }
+
+      const range = { ...scope, from: Math.floor(at - 30), until: Math.ceil(at - 4) };
+      try {
+        const page = await read({ ...range, status: "FORWARDED", reply: "UNKNOWN" });
+        if (signal.aborted) {
+          return;
+        }
+
+        const rows = waiting(page.rows, at);
+        state.textContent = `${clock(at)} · ${page.partial ? "At least " : ""}${number(rows.length)} waiting`;
+        if (rows.length > 0) {
+          last.replaceChildren(
+            hint(
+              `Seen at ${clock(at)}. They may have finished since.`
+            ),
+            table(
+              ["Device", "Name", "Type", "Waiting"],
+              rows
+                .slice(0, 5)
+                .map(q => [q.client.ip, q.domain, q.type, `${Math.floor(at - q.time)} s`])
+            ),
+            link("Check replies", { ...range, until: Math.ceil(at) })
+          );
+        }
+      } catch {
+        if (!signal.aborted) {
+          stop();
+          state.textContent = "Could not read the Query Log.";
+        }
+
+        return;
+      }
+
+      setTimeout(() => poll(signal, scope, end), 1000);
+    }
+
+    toggle.addEventListener("click", () => {
+      if (watch) {
+        stop(false);
+        return;
+      }
+
+      const scope = filters();
+      if (!scope) {
+        return;
+      }
+
+      last.replaceChildren();
+      watch = new AbortController();
+      const { signal } = watch;
+      document.addEventListener("visibilitychange", stop, { signal });
+      document.querySelector("#traffic-tab").addEventListener("hide.bs.tab", stop, { signal });
+      toggle.textContent = "Stop watching";
+      state.textContent = "Checking...";
+      poll(signal, scope, now() + 120);
+    });
+    return { panel, stop };
+  }
+
+  return { hostname, controls, diagnosis, paths, devices, evidence, liveWatch, waiting };
 })();

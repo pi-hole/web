@@ -591,7 +591,14 @@ globalThis.dnsInvestigation = (function () {
     }
 
     const filter = dnsDiagnostics.controls(element, changed);
+    const live = dnsDiagnostics.liveWatch(
+      ui,
+      filter.filters,
+      logLink,
+      () => initial.now + (performance.now() - loaded) / 1000
+    );
     function changed() {
+      live.stop();
       output.hidden = true;
       status.textContent = "";
       const scoped = Boolean(filter.client.value.trim() || filter.domain.value.trim());
@@ -623,7 +630,7 @@ globalThis.dnsInvestigation = (function () {
     });
     changed();
 
-    root.replaceChildren(toolbar, preview, summary, filter.panel, status, output);
+    root.replaceChildren(toolbar, preview, summary, filter.panel, live.panel, status, output);
 
     function save(current, snapshot) {
       if (current.clients.partial) {
