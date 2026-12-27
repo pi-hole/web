@@ -47,11 +47,21 @@ globalThis.dnsFailures = (function () {
       return "";
     }
 
-    return ` These used the forwarding rule for ${hit[3]}. Check that ${hit[2]} still serves it.`;
+    return queries.every(q => q.reply.type === "SERVFAIL")
+      ? ` These used the forwarding rule for ${hit[3]}. ${hit[2]} could not answer them. Check that these names still exist there.`
+      : ` These used the forwarding rule for ${hit[3]}. Check that ${hit[2]} still serves it.`;
   }
 
   function explain(q, config) {
     const { name, hit, rule, local, external } = route(q, config);
+    // A conditional resolver that fails a lookup leaves nothing to validate.
+    if (hit && q.dnssec === "BOGUS" && q.reply.type === "SERVFAIL" && !dnsTraffic.keyQuery(q)) {
+      return [
+        "Local resolver could not answer",
+        `${hit[2]} returned an error. Check that this name still exists there.`,
+      ];
+    }
+
     if (q.dnssec === "BOGUS") {
       if (dnsTraffic.keyQuery(q)) {
         return [
@@ -152,7 +162,8 @@ globalThis.dnsFailures = (function () {
       if (
         !known(q.domain) ||
         (!dnsTraffic.visible(q.client.ip) && !(dnsTraffic.keyQuery(q) && q.dnssec === "BOGUS")) ||
-        (!missingName(q) && !dnsTraffic.failed(q))
+        (!missingName(q) && !dnsTraffic.failed(q)) ||
+        (dnsTraffic.routine(q) && q.type !== "PTR")
       ) {
         continue;
       }

@@ -171,7 +171,7 @@ globalThis.dnsInvestigation = (function () {
       }
 
       if (related.matches) {
-        const incomplete = related.keys.filter(q => !dnsTraffic.completed(q)).length;
+        const incomplete = related.keys.filter(q => dnsTraffic.unanswered(q)).length;
         const extra = related.withinTenSeconds >= 3 * count ? " They repeat often." : "";
         panel.append(
           element(
@@ -321,7 +321,7 @@ globalThis.dnsInvestigation = (function () {
 
     const keys = forwarded.rows.filter(q => dnsTraffic.keyQuery(q));
     if (keys.length > 0) {
-      const missing = keys.filter(q => !dnsTraffic.completed(q)).length;
+      const missing = keys.filter(q => dnsTraffic.unanswered(q)).length;
       parts.push(
         hint(
           `Pi-hole made ${number(keys.length)} DNSSEC lookups, ${number(missing)} without a reply.`

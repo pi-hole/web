@@ -9,8 +9,18 @@
 "use strict";
 
 globalThis.explainDnsQuery = (function () {
-  const { number, known, read, timed, completed, failed, slow, dependencies, keyQuery } =
-    dnsTraffic;
+  const {
+    number,
+    known,
+    read,
+    timed,
+    completed,
+    unanswered,
+    failed,
+    slow,
+    dependencies,
+    keyQuery,
+  } = dnsTraffic;
   function route(q, blocked) {
     if (keyQuery(q)) {
       return "Pi-hole sent this lookup itself to check DNSSEC.";
@@ -53,7 +63,11 @@ globalThis.explainDnsQuery = (function () {
   function result(q, blocked) {
     const notes = [];
     if (!completed(q)) {
-      notes.push("No reply was recorded.");
+      notes.push(
+        unanswered(q)
+          ? "No reply was recorded."
+          : "The reply was too large, so the device asked again over TCP."
+      );
     } else if (timed(q)) {
       const micro = q.reply.time < 0.0001;
       const duration = (q.reply.time * (micro ? 1e6 : 1000)).toLocaleString(undefined, {
@@ -91,7 +105,9 @@ globalThis.explainDnsQuery = (function () {
       notes.push(
         q.type === "PTR"
           ? "This address has no hostname."
-          : "This name does not exist. Check the spelling."
+          : dnsTraffic.routine(q)
+            ? "This name does not exist. Devices check this by themselves, so this is normal."
+            : "This name does not exist. Check the spelling."
       );
     } else if (!blocked && q.reply.type === "NODATA") {
       notes.push("No record of this type exists.");
@@ -123,7 +139,7 @@ globalThis.explainDnsQuery = (function () {
     const gap = dnsTraffic.cadence(forwarded);
     const count = test => number(same.filter(item => test(item)).length);
     const notes = [
-      `Last hour: ${number(same.length)} ${same.length === 1 ? "lookup" : "lookups"}, ${count(slow)} slow, ${count(failed)} failed, ${count(row => !completed(row))} unanswered.`,
+      `Last hour: ${number(same.length)} ${same.length === 1 ? "lookup" : "lookups"}, ${count(slow)} slow, ${count(failed)} failed, ${count(row => unanswered(row))} unanswered.`,
     ];
     if (data.partial) {
       notes.push(`Based on the newest ${number(data.rows.length)} entries.`);
@@ -149,7 +165,7 @@ globalThis.explainDnsQuery = (function () {
     }
 
     const failures = dnsTraffic.relatedFailures(keys);
-    const missing = keys.filter(row => !completed(row)).length;
+    const missing = keys.filter(row => unanswered(row)).length;
     const checks =
       keys.length === 1 ? "one DNSSEC lookup" : number(keys.length) + " DNSSEC lookups";
     return (

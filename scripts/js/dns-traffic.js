@@ -17,6 +17,13 @@ globalThis.dnsTraffic = (function () {
   const remote = q =>
     visible(q.client.ip) && q.client.ip !== "::1" && !q.client.ip.startsWith("127.");
   const completed = q => !["NONE", "UNKNOWN"].includes(q.reply.type);
+  // A truncated UDP reply is followed by the same request over TCP.
+  const unanswered = q => !completed(q) && q.dnssec !== "TRUNCATED";
+  // Validating resolvers, browsers and reverse lookups ask for names that
+  // may not exist. A missing name is the expected answer there.
+  const routine = q =>
+    q.reply.type === "NXDOMAIN" &&
+    (["DS", "DNSKEY", "PTR"].includes(q.type) || /^_\d+\._[a-z]+\./u.test(q.domain));
   const timed = q => completed(q) && q.reply.time > 0;
   const slow = q => timed(q) && q.reply.time > 0.1;
   const failed = q => ["REFUSED", "SERVFAIL"].includes(q.reply.type) || q.dnssec === "BOGUS";
@@ -138,7 +145,7 @@ globalThis.dnsTraffic = (function () {
   // A missing log reply can also be work in progress. Give it time to finish.
   function issue(q, until) {
     if (!completed(q)) {
-      return until - q.time >= 30 ? "No recorded reply" : "";
+      return unanswered(q) && until - q.time >= 30 ? "No recorded reply" : "";
     }
 
     if (failed(q)) {
@@ -146,7 +153,7 @@ globalThis.dnsTraffic = (function () {
     }
 
     if (q.reply.type === "NXDOMAIN") {
-      return "Name not found";
+      return routine(q) ? "" : "Name not found";
     }
 
     return slow(q) ? "Slow lookup" : "";
@@ -201,7 +208,7 @@ globalThis.dnsTraffic = (function () {
         start,
         end: Math.min(start + width, until),
         count: items.length,
-        missing: items.filter(q => !completed(q)).length,
+        missing: items.filter(q => unanswered(q)).length,
         slow: items.filter(q => slow(q)).length,
         failed: items.filter(q => failed(q)).length,
         negative: items.filter(q => q.reply.type === "NXDOMAIN").length,
@@ -271,6 +278,8 @@ globalThis.dnsTraffic = (function () {
     visible,
     timed,
     completed,
+    unanswered,
+    routine,
     slow,
     failed,
     keyQuery,

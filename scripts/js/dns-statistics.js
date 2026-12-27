@@ -44,6 +44,10 @@ $(() => {
   } = dnsInsights;
 
   const age = timestamp => dnsInsights.age(timestamp, snapshot.now);
+  const chainAdvice = row =>
+    ["network", "device"].includes(serverLocation(row))
+      ? " If it is another Pi-hole, turn off its cache optimizer."
+      : "";
 
   const percentile = n => `At least ${n}% of replies were this fast.`;
   const help = {
@@ -462,9 +466,11 @@ $(() => {
     const updates = row.refresh_bogus === row.bogus;
     const text = updates
       ? "Unverified cache updates were dropped. Clients were not affected."
-      : `${number(row.bogus)} of ${number(row.replies)} replies failed DNSSEC. ` +
-        (row.servfail ? "Some may also be SERVFAIL. " : "") +
-        "Analyze them below.";
+      : row.servfail === row.bogus
+        ? `${number(row.bogus)} of ${number(row.replies)} replies were server errors Pi-hole could not verify. Analyze them below.`
+        : `${number(row.bogus)} of ${number(row.replies)} replies failed DNSSEC. ` +
+          (row.servfail ? "Some may also be SERVFAIL. " : "") +
+          "Analyze them below.";
     return check(
       row.bogus,
       row.bogus >= 3 && (validationWarning(row) && !updates ? "warning" : "info"),
@@ -679,7 +685,7 @@ $(() => {
         check(
           row.stale,
           repeated(row.stale, row.replies) && "info",
-          "The upstream answered from its own expired cache. Not related to Pi-hole's cache."
+          "The upstream answered from its own expired cache." + chainAdvice(row)
         ),
       Truncated: row =>
         check(
@@ -794,7 +800,8 @@ $(() => {
       check(
         row.refresh_expired,
         repeated(row.refresh_expired, count) && "info",
-        `${number(row.refresh_expired)} of ${number(count)} updates were expired answers from the upstream.`
+        `${number(row.refresh_expired)} of ${number(count)} updates were expired answers from the upstream.` +
+          chainAdvice(row)
       ),
       check(
         row.refresh_errors,
@@ -950,7 +957,9 @@ $(() => {
       table(["Server", "Address replies", "0 s", "1–30 s", "Over 30 s", "Share ≤ 30 s"], data),
       hint(
         `${number(short)} of ${number(count)} address replies (${percent(short, count)}) expire within 30 seconds. ` +
-          "This is normal."
+          (bins[0] >= count * 0.2
+            ? "Many had already expired upstream. See Upstream expiry on the Upstreams tab."
+            : "This is normal.")
       ),
       sectionWithTitle(
         "Remaining time to live (TTL)",
