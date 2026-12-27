@@ -739,6 +739,62 @@ footer a {
   color: var(--lte-card-variant-color) !important;
 }
 
+/* Dashboard panels in the default themes */
+.page-index:is(.default-auto, .default-light, .default-dark, .default-darker) {
+  .app-content .row {
+    --bs-gutter-x: 1.2rem;
+  }
+
+  .card {
+    --bs-card-border-radius: 0.75rem;
+    --bs-card-spacer-x: 1rem;
+    border-radius: var(--bs-card-border-radius);
+    border-top-width: 1px;
+    border-color: var(--bs-border-color);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  }
+
+  .card-header {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .card-title {
+    font-family: "Source Sans Pro", var(--bs-body-font-family);
+    font-weight: 700;
+    font-size: 1.2rem;
+  }
+
+  .zoom-info {
+    color: var(--bs-secondary-color);
+  }
+
+  .table {
+    margin-bottom: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table-bordered > :not(caption) > * > * {
+    border-inline-width: 0;
+  }
+
+  .table-bordered :is(th, td):nth-child(2) {
+    text-align: right;
+  }
+
+  .table thead {
+    font-size: 0.9rem;
+  }
+
+  .table .progress {
+    border-radius: 0.25rem;
+  }
+
+  .graphs-grid {
+    background-color: rgba(var(--bs-emphasis-color-rgb), 0.075);
+  }
+}
+
 /*** Dashboard ***/
 
 /* Dashboard boxes */
