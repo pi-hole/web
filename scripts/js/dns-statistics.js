@@ -529,7 +529,11 @@ $(() => {
     const saved = snapshot.insights;
     const label = document.querySelector("#dns-retention");
     label.hidden = false;
-    if (saved.partial) {
+    if (!saved.configured) {
+      label.textContent = saved.partial
+        ? "History is off, but saved history could not be deleted."
+        : "History is off. Turn on database.insightsHistory to keep it.";
+    } else if (saved.partial) {
       label.textContent = "Some hourly data is missing.";
     } else if (!saved.enabled) {
       label.textContent = "Hourly history is off, so these figures reset when FTL restarts.";
@@ -699,6 +703,7 @@ $(() => {
       area.append(distributions(rows, histogram(rows, "latency")));
     }
 
+    area.append(...dnsUi().upstreamAttempts(snapshot.attempts, server.value ? rows[0] : undefined));
     topic("Replies", {
       Replies: replyCount,
       "DNS errors": dnsErrors,

@@ -235,6 +235,73 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     ];
   }
 
+  // Shown only when it adds to the timing table: parallel sends or failures.
+  function upstreamAttempts(data, selected) {
+    const rows = data.servers.filter(
+      r => !selected || (r.endpoint === selected.endpoint && r.port === selected.port)
+    );
+    const { ms, sum } = dnsInsights;
+    if (!sum(rows, "parallel") && !sum(rows, "failed") && !sum(rows, "unobserved")) {
+      return [];
+    }
+
+    const label = row => row.endpoint + "#" + row.port + (row.tcp ? " (TCP)" : "");
+    // Columns marked optional are hidden while they are zero for every row.
+    const columns = (all, values) => {
+      const kept = all.filter(([, key, optional]) => !optional || sum(values, key) > 0);
+      return [kept.map(c => c[0]), values.map(r => kept.map(c => c[3](r)))];
+    };
+
+    const [heads, cells] = columns(
+      [
+        ["Server", "endpoint", false, label],
+        ["Sent", "sent", false, r => r.sent],
+        ["Replied", "replies", false, r => r.replies],
+        ["Used", "selected", false, r => (r.tcp ? "—" : r.selected)],
+        ["Average", "total_ms", false, r => (r.replies ? ms(r.total_ms / r.replies) : "—")],
+        ["Slowest", "max_ms", false, r => (r.replies ? ms(r.max_ms) : "—")],
+        ["Failed", "failed", true, r => r.failed],
+        ["No reply", "unobserved", true, r => r.unobserved],
+      ],
+      rows
+    );
+    const parts = [
+      title("Replies from each server"),
+      table(heads, cells),
+      hint(
+        data.dropped
+          ? "Some results were lost during a burst."
+          : "No reply often means another server answered first."
+      ),
+    ];
+
+    const paired = rows.filter(r => r.compared || r.different || r.peer_failed);
+    if (paired.length === 0) {
+      return parts;
+    }
+
+    const [pairHeads, pairCells] = columns(
+      [
+        ["Server", "endpoint", false, label],
+        ["Same answer", "compared", false, r => r.compared],
+        ["Faster by 100 ms or more", "earlier", false, r => r.earlier],
+        ["Other answer", "different", true, r => r.different],
+        ["Other server failed", "peer_failed", true, r => r.peer_failed],
+      ],
+      paired
+    );
+    parts.push(
+      title("Was asking several servers faster?"),
+      table(pairHeads, pairCells),
+      hint(
+        sum(paired, "different")
+          ? "Other answers can mean the servers filter differently."
+          : "Lookups sent to two servers, listed under the one Pi-hole used."
+      )
+    );
+    return parts;
+  }
+
   // Pi-hole's own interfaces only. Counter changes need a refresh to compare.
   function networkLinks(snapshot, previous) {
     const parts = [];
@@ -287,5 +354,6 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     table,
     waits,
     networkLinks,
+    upstreamAttempts,
   };
 };
