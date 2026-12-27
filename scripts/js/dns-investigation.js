@@ -413,6 +413,24 @@ globalThis.dnsInvestigation = (function () {
     }
   }
 
+  function repeatAdvice(ui, data) {
+    const repeats = dnsTraffic.possibleRetries(data.rows);
+    if (repeats.length === 0) {
+      return [];
+    }
+
+    return [
+      ui.title("Repeated lookups after fast replies"),
+      ui.table(
+        ["Device", "Repeated lookups", "Names"],
+        repeats.slice(0, 5).map(r => [r.ip, r.count, r.names])
+      ),
+      ui.hint(
+        "These devices asked again within 3 seconds although Pi-hole answered fast. Check the device's Wi-Fi, or its log if it is a DNS server."
+      ),
+    ];
+  }
+
   async function inspect(ui, range, data, snapshot) {
     const forwarded = await read({ ...range, status: "FORWARDED" });
 
@@ -431,6 +449,7 @@ globalThis.dnsInvestigation = (function () {
       ...dnsFailures.blockedChecks(ui, data.clients),
       ...(await dnsDiagnostics.evidence(ui, range, data, logLink)),
       ...clientImpact(ui, data, data.prior, range),
+      ...repeatAdvice(ui, data),
       ...(await dnsFailures.render(ui, range, data, { rules, link: logLink })),
       ui.title("Recurring problems"),
       ui.hint("Problems that repeat for the same client and name."),

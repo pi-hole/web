@@ -244,7 +244,13 @@ globalThis.dnsFailures = (function () {
         }
       });
       const [page] = await Promise.all([failures(range, data), ...requests]);
-      const results = groups(page.rows, config);
+      // Short names listed as repeated misses are not repeated in the groups.
+      const misses = dnsTraffic.serviceMisses(page.rows, data.rows);
+      const listed = new Set(misses.slice(0, 5).map(m => m.first.client.ip + " " + m.first.domain));
+      const results = groups(
+        page.rows.filter(q => !listed.has(q.client.ip + " " + q.domain)),
+        config
+      );
       const parts = [heading];
       if (results.length > 0) {
         parts.push(hint("Grouped by likely cause."));
@@ -256,6 +262,24 @@ globalThis.dnsFailures = (function () {
 
       if (results.length === 0) {
         parts.push(hint("No recent failures."));
+      }
+
+      if (misses.length > 0) {
+        parts.push(
+          title("Repeated short names with no address"),
+          ui.table(
+            ["Name", "Device", "Not found", "Repeats every"],
+            misses
+              .slice(0, 5)
+              .map(({ first, count, interval }) => [
+                first.domain,
+                first.client.ip,
+                count,
+                interval ? dnsTraffic.span(interval) : "—",
+              ])
+          ),
+          hint("An app keeps asking for a name that doesn't exist. Use the full name, or check that the service runs.")
+        );
       }
 
       for (const { reason, items } of results) {

@@ -197,6 +197,91 @@ globalThis.dnsTraffic = (function () {
     return results.toSorted((a, b) => b.count - a.count);
   }
 
+  // Only short names that repeatedly fail on the same client. A matching
+  // fully qualified answer nearby often just means a search suffix worked.
+  function serviceMisses(rows, recent) {
+    const short = rows.filter(
+      q =>
+        remote(q) &&
+        known(q.domain) &&
+        !q.domain.includes(".") &&
+        ["A", "AAAA"].includes(q.type) &&
+        q.reply.type === "NXDOMAIN" &&
+        ["CACHE", "CACHE_STALE", "FORWARDED", "SPECIAL_DOMAIN"].includes(q.status)
+    );
+    const hits = new Set(
+      recent
+        .filter(
+          q => q.reply.type === "IP" && ["CACHE", "CACHE_STALE", "FORWARDED"].includes(q.status)
+        )
+        .map(q => JSON.stringify([q.client.ip, q.domain.toLowerCase().split(".", 1)[0]]))
+    );
+    const byName = q => JSON.stringify([q.client.ip, q.domain.toLowerCase()]);
+    const results = [];
+    for (const items of group(short, byName)) {
+      if (items.length < 6 || hits.has(byName(items[0]))) {
+        continue;
+      }
+
+      // A and AAAA in a single attempt are not separate retries.
+      const attempts = [];
+      for (const q of items.toSorted((a, b) => a.time - b.time)) {
+        if (attempts.length === 0 || q.time - attempts.at(-1).time >= 1) {
+          attempts.push(q);
+        }
+      }
+
+      if (attempts.length >= 5 && attempts.at(-1).time - attempts[0].time >= 60) {
+        results.push({
+          first: attempts[0],
+          count: items.length,
+          attempts: attempts.length,
+          interval: cadence(attempts),
+        });
+      }
+    }
+
+    return results.toSorted((a, b) => b.count - a.count);
+  }
+
+  // A DNS response time ends at Pi-hole. A repeat is a clue, not proof
+  // that a packet was lost. Ignore parallel opens and normal A/AAAA pairs.
+  function possibleRetries(rows) {
+    const positive = rows.filter(
+      q =>
+        remote(q) &&
+        known(q.domain) &&
+        ["A", "AAAA"].includes(q.type) &&
+        q.reply.type === "IP" &&
+        ["CACHE", "CACHE_STALE", "FORWARDED"].includes(q.status) &&
+        timed(q) &&
+        q.reply.time <= 0.1 &&
+        !failed(q)
+    );
+    const pairs = [];
+    for (const items of group(positive, keyFor)) {
+      if (cadence(items)) {
+        continue;
+      }
+
+      for (let i = 1; i < items.length; i++) {
+        const gap = items[i].time - items[i - 1].time;
+        if (gap >= 0.5 && gap <= 3) {
+          pairs.push(items[i]);
+        }
+      }
+    }
+
+    return group(pairs, q => q.client.ip)
+      .map(items => ({
+        ip: items[0].client.ip,
+        count: items.length,
+        names: new Set(items.map(q => q.domain.toLowerCase())).size,
+      }))
+      .filter(r => r.count >= 5 && r.names >= 3)
+      .toSorted((a, b) => b.count - a.count);
+  }
+
   function timeline(rows, from, until) {
     const entries = rows.filter(q => remote(q) && issue(q, until));
     if (entries.length === 0) {
@@ -291,6 +376,8 @@ globalThis.dnsTraffic = (function () {
     read,
     dependencies,
     cadence,
+    serviceMisses,
+    possibleRetries,
     incidents,
     timeline,
     routeFor,
