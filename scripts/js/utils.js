@@ -634,7 +634,7 @@ function addFromQueryLog(domain, list) {
   });
 }
 
-// Helper functions to format the progress bars used on the Dashboard and Long-term Lists
+// Format a percentage (0-100) in the locale of the browser
 function toPercent(number, fractionDigits = 0) {
   const userLocale = navigator.language || "en-US";
   return new Intl.NumberFormat(userLocale, {
@@ -642,13 +642,6 @@ function toPercent(number, fractionDigits = 0) {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(number / 100);
-}
-
-function colorBar(percentage, total, cssClass) {
-  const formattedPercentage = toPercent(percentage, 1);
-  const title = `${formattedPercentage} of ${total}`;
-  const bar = `<div class="progress-bar ${cssClass}" style="width: ${percentage}%"></div>`;
-  return `<div class="progress progress-sm" title="${title}"> ${bar} </div>`;
 }
 
 function checkMessages() {
@@ -1042,7 +1035,6 @@ globalThis.utils = (function () {
     validateHostname,
     addFromQueryLog,
     toPercent,
-    colorBar,
     checkMessages,
     doLogout,
     renderTimestamp,

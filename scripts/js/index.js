@@ -279,168 +279,62 @@ function updateDestinations() {
     .fail(data => apiFailure(data));
 }
 
-function updateTopClientsTable(blocked) {
-  let api;
-  let style;
-  let table;
-  let tablecontent;
-  let overlay;
-  let clienttable;
-  if (blocked) {
-    api = document.body.dataset.apiurl + "/stats/top_clients?blocked=true";
-    style = "queries-blocked";
-    table = $("#client-frequency-blocked");
-    tablecontent = $("#client-frequency-blocked td").parent();
-    overlay = $("#client-frequency-blocked .overlay");
-    clienttable = $("#client-frequency-blocked").find("tbody:last");
-  } else {
-    api = document.body.dataset.apiurl + "/stats/top_clients";
-    style = "queries-permitted";
-    table = $("#client-frequency");
-    tablecontent = $("#client-frequency td").parent();
-    overlay = $("#client-frequency .overlay");
-    clienttable = $("#client-frequency").find("tbody:last");
-  }
-
+function updateTopList(id, kind, blocked) {
+  const clients = kind === "clients";
+  const api =
+    document.body.dataset.apiurl + "/stats/top_" + kind + (blocked ? "?blocked=true" : "");
   $.getJSON(api, data => {
-    // Clear tables before filling them with data
-    tablecontent.remove();
-    const sum = blocked ? data.blocked_queries : data.total_queries;
+    const card = document.getElementById(id);
+    if (!card) {
+      return;
+    }
 
-    // When there is no data...
-    // a) remove table if there are no results (privacy mode enabled) or
-    // b) add note if there are no results (e.g. new installation)
-    if (jQuery.isEmptyObject(data.clients)) {
-      if (privacyLevel > 1) {
-        table.remove();
+    const items = data[kind];
+    const body = card.querySelector("tbody");
+    body.replaceChildren();
+    card.querySelector(".overlay").hidden = true;
+    if (items.length === 0) {
+      // The list is empty by design when the privacy level hides domains or clients
+      if (privacyLevel > (clients ? 1 : 0)) {
+        card.remove();
       } else {
-        clienttable.append('<tr><td colspan="3" class="text-center">- No data -</td></tr>');
-        overlay.hide();
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = 3;
+        cell.textContent = "No data";
       }
 
       return;
     }
 
-    // Populate table with content
-    for (const client of data.clients) {
-      // Sanitize client
-      let clientname = client.name;
-      if (clientname.length === 0) {
-        clientname = client.ip;
+    // Permitted domains are shown as share of all queries, not only of the permitted ones
+    const total = blocked ? data.blocked_queries : data.total_queries;
+    const template = document.getElementById("ranking-row");
+    for (const item of items) {
+      const row = template.content.firstElementChild.cloneNode(true);
+      const link = row.querySelector("a");
+      const filter = clients ? { client_ip: item.ip } : { domain: item.domain };
+      if (blocked || !clients) {
+        filter.upstream = blocked ? "blocklist" : "permitted";
       }
 
-      const url =
-        '<a href="queries?client_ip=' +
-        encodeURIComponent(client.ip) +
-        (blocked ? "&upstream=blocklist" : "") +
-        '">' +
-        utils.escapeHtml(clientname) +
-        "</a>";
-      const percentage = (client.count / sum) * 100;
-
-      // Add row to table
-      clienttable.append(
-        "<tr> " +
-          `<td>${url}</td>` +
-          `<td>${client.count}</td>` +
-          `<td class="align-middle">${utils.colorBar(percentage, sum, style)}</td>` +
-          "</tr> "
-      );
+      link.href = "queries?" + new URLSearchParams(filter);
+      link.textContent = clients ? item.name || item.ip : item.domain || ".";
+      row.cells[1].textContent = item.count.toLocaleString();
+      const percent = total ? (100 * item.count) / total : 0;
+      row.querySelector("span").textContent = formatShare(percent);
+      const bar = row.querySelector(".progress-bar");
+      bar.classList.add(blocked ? "queries-blocked" : "queries-permitted");
+      bar.style.width = `${percent}%`;
+      body.append(row);
     }
-
-    // Hide overlay
-    overlay.hide();
-  }).fail(data => {
-    apiFailure(data);
-  });
-}
-
-function updateTopDomainsTable(blocked) {
-  let api;
-  let style;
-  let table;
-  let tablecontent;
-  let overlay;
-  let domaintable;
-  if (blocked) {
-    api = document.body.dataset.apiurl + "/stats/top_domains?blocked=true";
-    style = "queries-blocked";
-    table = $("#ad-frequency");
-    tablecontent = $("#ad-frequency td").parent();
-    overlay = $("#ad-frequency .overlay");
-    domaintable = $("#ad-frequency").find("tbody:last");
-  } else {
-    api = document.body.dataset.apiurl + "/stats/top_domains";
-    style = "queries-permitted";
-    table = $("#domain-frequency");
-    tablecontent = $("#domain-frequency td").parent();
-    overlay = $("#domain-frequency .overlay");
-    domaintable = $("#domain-frequency").find("tbody:last");
-  }
-
-  $.getJSON(api, data => {
-    // Clear tables before filling them with data
-    tablecontent.remove();
-
-    const sum = blocked ? data.blocked_queries : data.total_queries;
-
-    // When there is no data...
-    // a) remove table if there are no results (privacy mode enabled) or
-    // b) add note if there are no results (e.g. new installation)
-    if (jQuery.isEmptyObject(data.domains)) {
-      if (privacyLevel > 0) {
-        table.remove();
-      } else {
-        domaintable.append('<tr><td colspan="3" class="text-center">- No data -</td></tr>');
-        overlay.hide();
-      }
-
-      return;
-    }
-
-    // Populate table with content
-    for (const item of data.domains) {
-      // Sanitize domain
-      const domain = encodeURIComponent(item.domain);
-      // Substitute "." for empty domain lookups
-      const urlText = domain === "" ? "." : domain;
-      const url =
-        '<a href="queries?domain=' +
-        domain +
-        (blocked ? "&upstream=blocklist" : "&upstream=permitted") +
-        '">' +
-        urlText +
-        "</a>";
-      const percentage = (item.count / sum) * 100;
-      domaintable.append(
-        "<tr> " +
-          `<td>${url}</td>` +
-          `<td>${item.count}</td>` +
-          `<td class="align-middle">${utils.colorBar(percentage, sum, style)}</td>` +
-          "</tr> "
-      );
-    }
-
-    overlay.hide();
-  }).fail(data => {
-    apiFailure(data);
-  });
+  }).fail(data => apiFailure(data));
 }
 
 function updateTopLists() {
-  // Update blocked domains
-  updateTopDomainsTable(true);
-
-  // Update permitted domains
-  updateTopDomainsTable(false);
-
-  // Update blocked clients
-  updateTopClientsTable(true);
-
-  // Update permitted clients
-  updateTopClientsTable(false);
-
-  // Update top lists data every 10 seconds
+  updateTopList("ad-frequency", "domains", true);
+  updateTopList("domain-frequency", "domains", false);
+  updateTopList("client-frequency-blocked", "clients", true);
+  updateTopList("client-frequency", "clients", false);
   utils.setTimer(updateTopLists, REFRESH_INTERVAL.top_lists);
 }
 

@@ -824,6 +824,35 @@ footer a {
   background-color: var(--bs-secondary-bg);
 }
 
+.query-ranking table {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.query-ranking :is(th, td):first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 576px) {
+  .query-ranking :is(th, td):last-child:not(:first-child) {
+    width: 35%;
+  }
+}
+
+.query-ranking td span {
+  min-width: 4rem;
+}
+
+.query-ranking .progress {
+  height: 0.375rem;
+  border-radius: 0.25rem;
+}
+
+.query-ranking tbody tr:last-child td {
+  border-bottom: none;
+}
+
 /* Loading overlay and spinner (Dashboard and Long-term data) */
 .card > .overlay {
   position: absolute;
