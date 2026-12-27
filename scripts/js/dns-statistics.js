@@ -613,6 +613,25 @@ $(() => {
       });
   }
 
+  function latencyMetrics(area, rows, replies) {
+    if (!replies) {
+      return;
+    }
+
+    const bins = histogram(rows, "latency");
+    const max = Math.max(...rows.map(row => row.max_ms));
+    const p95 = quantile(bins, 0.95, max);
+    area.append(
+      metrics([
+        ["Upstream replies", number(replies)],
+        ["Mean", ms(sum(rows, "total_ms") / replies)],
+        ["Median", quantile(bins, 0.5, max)],
+        ["95th percentile", p95],
+      ])
+    );
+    return p95;
+  }
+
   function latency() {
     const area = document.querySelector("#dns-latency");
     const rows = snapshot.upstreams.filter(row => !server.value || endpoint(row) === server.value);
@@ -636,20 +655,7 @@ $(() => {
       return;
     }
 
-    let p95;
-    if (replies) {
-      const bins = histogram(rows, "latency");
-      const max = Math.max(...rows.map(row => row.max_ms));
-      p95 = quantile(bins, 0.95, max);
-      area.append(
-        metrics([
-          ["Upstream replies", number(replies)],
-          ["Mean", ms(sum(rows, "total_ms") / replies)],
-          ["Median", quantile(bins, 0.5, max)],
-          ["95th percentile", p95],
-        ])
-      );
-    }
+    const p95 = latencyMetrics(area, rows, replies);
 
     function topic(heading, columns, optional = []) {
       const visible = Object.entries(columns);

@@ -58,6 +58,14 @@ globalThis.explainDnsQuery = (function () {
     return "Unknown how this request was handled.";
   }
 
+  function replyTime(seconds) {
+    const micro = seconds < 0.0001;
+    const duration = (seconds * (micro ? 1e6 : 1000)).toLocaleString(undefined, {
+      maximumFractionDigits: 2,
+    });
+    return `${duration} ${micro ? "µs" : "ms"}`;
+  }
+
   function result(q, blocked) {
     const notes = [];
     if (q.dnssec === "TRUNCATED") {
@@ -65,11 +73,7 @@ globalThis.explainDnsQuery = (function () {
     } else if (!completed(q)) {
       notes.push("No reply was recorded.");
     } else if (timed(q)) {
-      const micro = q.reply.time < 0.0001;
-      const duration = (q.reply.time * (micro ? 1e6 : 1000)).toLocaleString(undefined, {
-        maximumFractionDigits: 2,
-      });
-      notes.push(`Reply took ${duration} ${micro ? "µs" : "ms"}.`);
+      notes.push(`Reply took ${replyTime(q.reply.time)}.`);
     }
 
     switch (q.dnssec) {
