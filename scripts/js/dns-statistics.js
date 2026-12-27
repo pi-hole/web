@@ -31,7 +31,6 @@ $(() => {
     slowWarning,
     socketWarning,
     serverLocation,
-    slowAdvice,
     pressure,
     unansweredWarning,
     refreshError,
@@ -53,6 +52,11 @@ $(() => {
   const percentile = n => `At least ${n}% of replies were this fast.`;
   const help = {
     "Upstream replies": "Replies Pi-hole used, including cache updates.",
+    "Matched lookups": "Client lookups with both times.",
+    "First reply": "Average time to the first reply.",
+    "After first reply": "Average time to finish after it.",
+    "Result ready": "Average time to the answer.",
+    "Secure failovers": "Verified answers from a second server.",
     Mean: "Average reply time. A few slow replies raise it.",
     Median: "Half of the replies were faster than this.",
     "95th percentile": percentile(95),
@@ -99,6 +103,7 @@ $(() => {
     Fallback: "A saved session was declined, so a full handshake followed.",
   };
 
+  const ui = dnsUi(queryActions, (box, kind, row) => tracking.attach(box, kind, row), help);
   const {
     sectionWithTitle,
     element,
@@ -111,7 +116,7 @@ $(() => {
     table,
     waits,
     networkLinks,
-  } = dnsUi(queryActions, (box, kind, row) => tracking.attach(box, kind, row), help);
+  } = ui;
 
   // One text-only tooltip for the current label, including labels on narrow screens.
   let tooltip;
@@ -359,9 +364,7 @@ $(() => {
       (slow, replies) =>
         ` Slow since refresh: ${number(slow)} of ${number(replies)} new ${replies === 1 ? "reply" : "replies"}.`
     );
-    const advice = snapshot.all_servers
-      ? "Only the reply Pi-hole uses is timed. Check Analyze traffic first."
-      : slowAdvice[serverLocation(row)];
+    const advice = dnsInsights.delayAdvice(row, snapshot.all_servers);
     return check(value, "warning", timing + advice + recent, { watch: ["slow", row] });
   }
 
@@ -439,7 +442,7 @@ $(() => {
 
   function dnsErrors(row) {
     const bad = failures(row);
-    if (dnsWarning(row) && row.refresh_errors === bad) {
+    if (dnsWarning(row) && !row.abandoned && row.refresh_errors === bad) {
       return check(bad, "info", "Only cache updates failed. Clients were not affected.");
     }
 
@@ -683,7 +686,8 @@ $(() => {
       area.append(hint(`95% of replies took ${p95}. Times include retries.`));
     }
 
-    if (replies && !snapshot.insights.restored) {
+    ui.resultTimes(area, rows, topic);
+    if (replies && !snapshot.insights?.restored) {
       area.append(distributions(rows, histogram(rows, "latency")));
     }
 
@@ -743,12 +747,11 @@ $(() => {
       {
         Replies: row => row.replies,
         "DNSSEC failures": validationFailures,
-        "Checks stopped": row =>
-          check(row.abandoned ?? 0, row.abandoned && "info", "Check the FTL log."),
+        ...ui.validationOutcomes(rows),
         "Upstream SERVFAIL": row => row.upstream_servfail ?? 0,
         "Share of replies": row => percent(row.bogus, row.replies),
       },
-      ["Checks stopped", "Upstream SERVFAIL"]
+      ["Secure failovers", "Checks stopped", "Upstream SERVFAIL"]
     );
 
     if (healthyReplies(rows, replies)) {

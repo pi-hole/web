@@ -98,8 +98,14 @@ globalThis.dnsFailures = (function () {
         q.upstream ??
         (["CACHE", "CACHE_STALE"].includes(q.status) ? "Cache" : "No upstream recorded");
       const row = element("section", undefined, "dns-note");
+      const outcome =
+        q.reply.type === "NONE" && q.dnssec === "BOGUS"
+          ? "Validation failed"
+          : q.reply.type === "NONE" && q.dnssec === "ABANDONED"
+            ? "Validation stopped"
+            : q.reply.type;
       row.append(
-        element("strong", q.domain + " · " + q.type + " · " + q.reply.type),
+        element("strong", q.domain + " · " + q.type + " · " + outcome),
         hint(`${time} · ${dnsTraffic.keyQuery(q) ? "Internal" : q.client.ip} · ${source}`),
         element("p", advice, "mb-1"),
         link("View this name", { ...range, domain: q.domain, client_ip: q.client.ip })
@@ -191,6 +197,18 @@ globalThis.dnsFailures = (function () {
     return total >= 3 && names >= 3 && total >= attempts * 0.01 ? "warning" : "info";
   }
 
+  const firstExample = (v, source) =>
+    v.parents?.find(g => g.upstream === source.upstream)?.domain ?? source.example;
+
+  function checkCount(failed, total) {
+    const kind = failed.every(r => !r.dnskey_failed)
+      ? "DS"
+      : failed.every(r => !r.ds_failed)
+        ? "DNSKEY"
+        : "DS or DNSKEY";
+    return countText(total, "failed " + kind + " check");
+  }
+
   // The upstream on the original lookup can differ from the one providing
   // the DS or DNSKEY. Never attribute a validation failure using the former.
   function diagnosis(v, groups = []) {
@@ -214,12 +232,7 @@ globalThis.dnsFailures = (function () {
     }
 
     const names = countText(v.names, "name");
-    const kind = failed.every(r => !r.dnskey_failed)
-      ? "DS"
-      : failed.every(r => !r.ds_failed)
-        ? "DNSKEY"
-        : "DS or DNSKEY";
-    const what = countText(total, "failed " + kind + " check");
+    const what = checkCount(failed, total);
     const single = failed.length === 1 && first.upstream;
     const where = single ? " via " + sourceName(first) : "";
     result.text = `${what} across ${names}${where}. `;
@@ -248,10 +261,11 @@ globalThis.dnsFailures = (function () {
           ? "Several resolvers failed. Check the zone's signatures."
           : "Check this name's signatures.";
     } else if (single) {
+      const example = firstExample(v, first);
       result.heading = "DNSSEC checks failed via " + sourceName(first);
       result.text =
         `${what} across ${names} through this resolver. ` +
-        (first.example ? `Start with ${first.example}. ` : "") +
+        (example ? `Start with ${example}. ` : "") +
         dnsInsights.keyAdvice(first.ds_failed, first.dnskey_failed);
       result.level = severity(total, v.names, failed);
     } else if (failed.every(r => r.upstream)) {
@@ -345,6 +359,36 @@ globalThis.dnsFailures = (function () {
     return insight(heading, text + when, partial ? "info" : level);
   }
 
+  function parentChecks(ui, data) {
+    const { parents } = data.validation;
+    if (!parents?.length) {
+      return [];
+    }
+
+    const { hint } = ui;
+
+    const pairs = parents.map(group => {
+      const link = ui.element("a", group.domain);
+      const filters = {
+        from: data.from,
+        until: data.until,
+        type: "DS",
+        domain: group.domain,
+        dnssec: "BOGUS",
+      };
+      if (group.upstream && !group.upstream.includes("://")) {
+        filters.upstream = group.upstream;
+      }
+
+      link.href = document.body.dataset.webhome + "queries?" + new URLSearchParams(filters);
+      return [sourceName(group), link, group.checks, group.lookups];
+    });
+    return [
+      ui.table(["Validation resolver", "DS name", "Failed DS checks", "Related lookups"], pairs),
+      hint("Select a name to open its Query Log. One check can affect several lookups."),
+    ];
+  }
+
   function validation(ui, data, automatic = false) {
     const v = data?.validation;
     if (!v) {
@@ -379,6 +423,7 @@ globalThis.dnsFailures = (function () {
     }
 
     const details = validationDetails(ui, v, result, automatic);
+    details.push(...parentChecks(ui, data));
     if (details.length === 0 && !heading) {
       return [];
     }
@@ -399,18 +444,30 @@ globalThis.dnsFailures = (function () {
   function blockedChecks(ui, data, automatic = false) {
     const boxes = [];
     for (const b of data?.validation?.blocked ?? []) {
-      const recurring = b.count >= 3 && !data.partial;
-      if (automatic && !recurring) {
+      if (automatic && b.count < 3) {
         continue;
       }
 
+      const recurring = b.count >= 3 && !data.partial;
       const policy = b.status.startsWith("GRAVITY") ? "Gravity blocked" : "A local rule blocked";
       const client = b.client ? " for " + b.client : "";
-      const text = `${policy} ${b.example}${client} at ${dnsTraffic.clock(b.last)}. A validating client needs these replies.`;
+      const text =
+        `${policy} ${b.example}${client} at ${dnsTraffic.clock(b.last)}. A validating client needs these replies.` +
+        (b.status.startsWith("GRAVITY") ? "" : " Check the deny rule.");
       const box = automatic
         ? ui.table(
-            ["Record type", "Blocked in the last hour", "Last block"],
-            [[b.type, ui.check(b.count, "warning", text), dnsTraffic.clock(b.last)]]
+            [
+              "Record type",
+              data.partial ? "Blocked in available history" : "Blocked in the last hour",
+              "Last block",
+            ],
+            [
+              [
+                b.type,
+                ui.check(b.count, recurring ? "warning" : "info", text),
+                dnsTraffic.clock(b.last),
+              ],
+            ]
           )
         : ui.insight(
             countText(b.count, "blocked " + b.type + " request"),

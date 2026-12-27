@@ -122,6 +122,18 @@ globalThis.dnsInsights = (function () {
     unknown: "Check the network link, or try a faster upstream.",
   };
 
+  function delayAdvice(row, parallel) {
+    if (row.paired >= 10 && row.result_ms > 2 * row.first_ms && row.result_ms / row.paired > 100) {
+      const first = ms(row.first_ms / row.paired);
+      const rest = ms((row.result_ms - row.first_ms) / row.paired);
+      return `The first reply took ${first}, finishing took another ${rest}. Check DNSSEC and retries first.`;
+    }
+
+    return parallel
+      ? "Only the reply Pi-hole uses is timed. Check Analyze traffic first."
+      : slowAdvice[serverLocation(row)];
+  }
+
   function dnsErrorAdvice(row) {
     const errors = failures(row);
     const streak =
@@ -165,6 +177,10 @@ globalThis.dnsInsights = (function () {
   }
 
   function refreshAdvice(row) {
+    if (row.abandoned) {
+      return "Some DNSSEC checks stopped early. See the FTL log.";
+    }
+
     // A code can be attributed to refreshes only if there is no ambiguity.
     if (row.refresh_errors && row.refresh_errors === failures(row)) {
       if (row.servfail === row.refresh_errors) {
@@ -231,7 +247,7 @@ globalThis.dnsInsights = (function () {
     }
 
     for (const code of ["servfail", "refused"]) {
-      if (rows.some(row => row[code] && failures(row) > row.refresh_errors)) {
+      if (rows.some(row => row[code] && (row.abandoned || failures(row) > row.refresh_errors))) {
         filters.push("reply=" + code.toUpperCase());
       }
     }
@@ -244,7 +260,7 @@ globalThis.dnsInsights = (function () {
   }
 
   function errorFilter(row) {
-    if (failures(row) === row.refresh_errors) {
+    if (!row.abandoned && failures(row) === row.refresh_errors) {
       return;
     }
 
@@ -463,6 +479,7 @@ globalThis.dnsInsights = (function () {
     socketWarning,
     serverLocation,
     slowAdvice,
+    delayAdvice,
     dnsErrorAdvice,
     pressure,
     unansweredWarning,

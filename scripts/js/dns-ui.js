@@ -131,7 +131,12 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
         const cell = row.insertCell();
         cell.dataset.label = headers[i];
         const value = item.value ?? item;
-        cell.textContent = typeof value === "number" ? number(value) : value;
+        if (value?.tagName === "A") {
+          cell.append(value);
+        } else {
+          cell.textContent = typeof value === "number" ? number(value) : value;
+        }
+
         if (item.explanation) {
           const finding = element("li");
           finding.id = "dns-finding-" + ++findingId;
@@ -342,6 +347,37 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     return parts.length > 0 ? [title("Pi-hole's network connection"), ...parts] : [];
   }
 
+  function resultTimes(area, rows, topic) {
+    if (rows.every(row => !row.paired)) {
+      return;
+    }
+
+    const { ms } = dnsInsights;
+    topic("Time to answer", {
+      "Matched lookups": row => row.paired ?? 0,
+      "First reply": row => ms(row.paired ? row.first_ms / row.paired : undefined),
+      "After first reply": row =>
+        ms(row.paired ? (row.result_ms - row.first_ms) / row.paired : undefined),
+      "Result ready": row => ms(row.paired ? row.result_ms / row.paired : undefined),
+    });
+    area.append(hint("Time after the first reply goes to DNSSEC and retries."));
+  }
+
+  function validationOutcomes(rows) {
+    return {
+      ...(rows.some(row => row.secure_fallbacks) && {
+        "Secure failovers": row =>
+          check(
+            row.secure_fallbacks,
+            row.secure_fallbacks && "info",
+            "Another server's verified answer was used."
+          ),
+      }),
+      "Checks stopped": row =>
+        check(row.abandoned ?? 0, row.abandoned && "info", "Check the FTL log."),
+    };
+  }
+
   return {
     element,
     title,
@@ -354,6 +390,8 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
     table,
     waits,
     networkLinks,
+    resultTimes,
+    validationOutcomes,
     upstreamAttempts,
   };
 };
