@@ -14,7 +14,6 @@ let timeLineChart;
 let clientsChart;
 let queryTypePieChart;
 let forwardDestinationPieChart;
-let privacyLevel = 0;
 
 // Register the ChartDeferred plugin to all charts:
 Chart.register(ChartDeferred);
@@ -22,21 +21,6 @@ Chart.defaults.set("plugins.deferred", {
   yOffset: "20%",
   delay: 300,
 });
-
-// Set the privacy level
-function initPrivacyLevel() {
-  return $.ajax({
-    url: document.body.dataset.apiurl + "/info/ftl",
-  })
-    .done(data => {
-      privacyLevel = data.ftl.privacy_level;
-    })
-    .fail(data => {
-      apiFailure(data);
-      // Set privacy level to 0 by default if the request fails
-      privacyLevel = 0;
-    });
-}
 
 // Functions to update data in page
 
@@ -315,7 +299,7 @@ function updateTopClientsTable(blocked) {
     // a) remove table if there are no results (privacy mode enabled) or
     // b) add note if there are no results (e.g. new installation)
     if (jQuery.isEmptyObject(data.clients)) {
-      if (privacyLevel > 1) {
+      if (data.total_queries === -1) {
         table.remove();
       } else {
         clienttable.append('<tr><td colspan="3" class="text-center">- No data -</td></tr>');
@@ -392,7 +376,7 @@ function updateTopDomainsTable(blocked) {
     // a) remove table if there are no results (privacy mode enabled) or
     // b) add note if there are no results (e.g. new installation)
     if (jQuery.isEmptyObject(data.domains)) {
-      if (privacyLevel > 0) {
+      if (data.total_queries === -1) {
         table.remove();
       } else {
         domaintable.append('<tr><td colspan="3" class="text-center">- No data -</td></tr>');
@@ -833,11 +817,8 @@ $(() => {
     updateClientsOverTime();
   }
 
-  // Initialize privacy level before loading any data that depends on it
-  initPrivacyLevel().then(() => {
-    // After privacy level is initialized, load the top lists
-    updateTopLists();
-  });
+  // The top lists report a total of -1 when hidden by FTL's privacy level.
+  updateTopLists();
 
   $("#queryOverTimeChart").on("click", evt => {
     const activePoints = timeLineChart.getElementsAtEventForMode(
