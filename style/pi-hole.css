@@ -744,61 +744,101 @@ footer a {
 /* Dashboard boxes */
 .small-box {
   border-radius: 8px;
-  z-index: 0; /* fix the small-box z-index (related to '.small-box .icon') */
+  z-index: 0; /* fix the small-box z-index (related to '.small-box .small-box-icon') */
   overflow: hidden;
-}
-
-.small-box .icon {
-  position: absolute;
-  top: auto;
-  bottom: 5px;
-  right: 5px;
-  color: rgba(0, 0, 0, 0.15);
-  font-size: 76px;
-  z-index: -1; /* sends the icon behind the text */
-}
-
-/* Background icons grow on hover, but remain centered */
-.small-box:hover .icon {
-  font-size: 80px; /* keep the same font-size, to avoid shifting the position */
-  transform: scale(1.06);
-}
-
-.small-box span {
-  transition-duration: 0.5s;
-}
-
-.small-box-footer span {
-  transition-duration: 0s;
-}
-
-.small-box p {
-  margin: 0 0 5px;
+  container-type: inline-size;
 }
 
 .small-box > .inner {
-  padding: 10px 10px 0;
+  padding: 0.7rem min(6cqi, 1rem);
+}
+
+.small-box .inner h3 {
+  margin: 0;
+  font-size: clamp(1.375rem, 14cqi, 2.25rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.small-box p {
+  margin: 0 0 0.2rem;
+  font-size: clamp(0.875rem, 6.75cqi, 1rem);
+  font-weight: 600;
+}
+
+.small-box .small-box-icon {
+  z-index: -1; /* sends the icon behind the text */
+  font-size: min(27cqi, 4.25rem);
+  right: min(6cqi, 1rem);
+  line-height: 1;
+}
+.small-box .small-box-icon i {
+  display: table;
+  width: 1em;
 }
 
 .small-box > .small-box-footer {
   background-color: rgba(0, 0, 0, 0.15);
   text-decoration: none;
   transition: all 0.5s;
+  padding: 0.3rem min(6cqi, 1rem);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.15em;
+  font-size: clamp(0.8rem, 6.25cqi, 0.925rem);
 }
+
 .small-box > .small-box-footer:hover {
   background-color: rgba(0, 0, 0, 0.25);
 }
+.small-box > .small-box-footer:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -5px;
+  border-radius: 2em;
+}
 
-@media screen and (min-width: 768px) {
-  .small-box > .small-box-footer {
-    text-align: right;
-    padding: 3px;
+@media screen and (min-width: 1200px) {
+  /* Keep the original right-aligned footer on larger screens */
+  body:not(.layout-boxed) .small-box-footer {
+    justify-content: end;
+    gap: 0.75em;
   }
 }
 
-.small-box-footer i {
-  margin: 0 5px;
-  font-size: 13px;
+@media screen and (max-width: 575.98px) {
+  /* Smaller gutter between columns on small screens */
+  .page-index:is(.default-auto, .default-light, .default-dark, .default-darker) .row {
+    --bs-gutter-x: 1.2rem;
+  }
+}
+
+@media screen and (max-width: 420px) {
+  /* Even smaller gutter on extra small screens */
+  .page-index:is(.default-auto, .default-light, .default-dark, .default-darker) .row {
+    --bs-gutter-x: 1rem;
+  }
+}
+
+@media screen and (min-width: 360px) {
+  .small-box {
+    text-align: left;
+  }
+  .small-box .small-box-icon {
+    display: block;
+  }
+}
+
+@media screen and (max-width: 359.98px) {
+  /* One box per row only on very small screens */
+  div:has(> .small-box) {
+    width: 100%;
+  }
+  .small-box > .inner {
+    padding-block: 0.4rem;
+  }
+  .small-box .inner h3 {
+    font-size: 1.85rem;
+  }
 }
 
 /* Dashboard graphic bar colors */

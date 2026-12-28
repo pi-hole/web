@@ -15,66 +15,66 @@ mg.include('scripts/lua/header_authenticated.lp','r')
 
         <!-- Small boxes (Stat box) -->
         <div class="row">
-            <div class="col-lg-3 col-sm-6">
+            <div class="col-lg-3 col-6">
                 <!-- small box -->
                 <div class="small-box text-bg-info no-user-select" id="total_queries">
                     <div class="inner" title="Total number of queries">
                         <p>Total Queries</p>
                         <h3 class="statistic"><span id="dns_queries">---</span></h3>
                     </div>
-                    <div class="icon">
+                    <div class="small-box-icon">
                         <i class="fas fa-globe-americas"></i>
                     </div>
                     <a href="network" class="small-box-footer">
-                        <span id="active_clients">-</span> active clients <i class="fa fa-arrow-circle-right"></i>
+                        <span class="small-box-footer-text"><span id="active_clients">-</span> active clients</span> <i class="fa fa-arrow-circle-right"></i>
                     </a>
                 </div>
             </div>
             <!-- ./col -->
-            <div class="col-lg-3 col-sm-6">
+            <div class="col-lg-3 col-6">
                 <!-- small box -->
                 <div class="small-box text-bg-danger no-user-select">
                     <div class="inner">
                         <p>Queries Blocked</p>
                         <h3 class="statistic"><span id="blocked_queries">---</span></h3>
                     </div>
-                    <div class="icon">
+                    <div class="small-box-icon">
                         <i class="fas fa-hand-paper"></i>
                     </div>
                     <a href="queries?upstream=blocklist" class="small-box-footer">
-                        List blocked queries <i class="fa fa-arrow-circle-right"></i>
+                        <span class="small-box-footer-text">List blocked queries</span> <i class="fa fa-arrow-circle-right"></i>
                     </a>
                 </div>
             </div>
             <!-- ./col -->
-            <div class="col-lg-3 col-sm-6">
+            <div class="col-lg-3 col-6">
                 <!-- small box -->
                 <div class="small-box text-bg-warning no-user-select">
                     <div class="inner">
                         <p>Percentage Blocked</p>
                         <h3 class="statistic"><span id="percent_blocked">---</span></h3>
                     </div>
-                    <div class="icon">
+                    <div class="small-box-icon">
                         <i class="fas fa-chart-pie"></i>
                     </div>
                     <a href="queries?upstream=" class="small-box-footer">
-                        List all queries <i class="fa fa-arrow-circle-right"></i>
+                        <span class="small-box-footer-text">List all queries</span> <i class="fa fa-arrow-circle-right"></i>
                     </a>
                 </div>
             </div>
             <!-- ./col -->
-            <div class="col-lg-3 col-sm-6">
+            <div class="col-lg-3 col-6">
                 <!-- small box -->
                 <div class="small-box text-bg-success no-user-select">
                     <div class="inner">
                         <p>Domains on Lists</p>
                         <h3 class="statistic"><span id="gravity_size">---</span></h3>
                     </div>
-                    <div class="icon">
+                    <div class="small-box-icon">
                         <i class="fas fa-list-alt"></i>
                     </div>
                     <a href="groups-lists" class="small-box-footer">
-                        Manage lists <i class="fa fa-arrow-circle-right"></i>
+                        <span class="small-box-footer-text">Manage lists</span> <i class="fa fa-arrow-circle-right"></i>
                     </a>
                 </div>
             </div>
