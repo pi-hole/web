@@ -49,7 +49,7 @@ $(() => {
       ? " If it is another Pi-hole, turn off its cache optimizer."
       : "";
 
-  const percentile = n => `At least ${n}% of replies were this fast.`;
+  const percentile = n => `At most ${100 - n}% of replies were slower.`;
   const help = {
     "Upstream replies": "Replies Pi-hole used, including cache updates.",
     "Timed lookups": "Client lookups with both times.",
@@ -59,10 +59,9 @@ $(() => {
     "Switched server": "Answer verified from another server.",
     Mean: "Average reply time. A few slow replies raise it.",
     Median: "Half of the replies were faster than this.",
-    "95th percentile": percentile(95),
-    P90: percentile(90),
-    P95: percentile(95),
-    P99: percentile(99),
+    "Slowest 10%": percentile(90),
+    "Slowest 5%": percentile(95),
+    "Slowest 1%": percentile(99),
     Max: "The slowest reply.",
     "Over 100 ms": "Share of replies slower than 100 ms.",
     "Last reply": "Time since the latest reply.",
@@ -562,7 +561,16 @@ $(() => {
     area.append(
       title("Hourly summary · " + period()),
       table(
-        ["Server", "Replies", "Mean", "P95", "Max", "Over 100 ms", "DNS errors", "DNSSEC failures"],
+        [
+          "Server",
+          "Replies",
+          "Mean",
+          "Slowest 5%",
+          "Max",
+          "Over 100 ms",
+          "DNS errors",
+          "DNSSEC failures",
+        ],
         history.map(row => [
           row.endpoint + "#" + row.port,
           row.replies,
@@ -626,7 +634,7 @@ $(() => {
         ["Upstream replies", number(replies)],
         ["Mean", ms(sum(rows, "total_ms") / replies)],
         ["Median", quantile(bins, 0.5, max)],
-        ["95th percentile", p95],
+        ["Slowest 5%", p95],
       ])
     );
     return p95;
@@ -672,9 +680,9 @@ $(() => {
     topic("Response times since startup", {
       Mean: mean,
       Median: row => quantile(row.latency, 0.5, row.max_ms),
-      P90: row => quantile(row.latency, 0.9, row.max_ms),
-      P95: row => quantile(row.latency, 0.95, row.max_ms),
-      P99: row => quantile(row.latency, 0.99, row.max_ms),
+      "Slowest 10%": row => quantile(row.latency, 0.9, row.max_ms),
+      "Slowest 5%": row => quantile(row.latency, 0.95, row.max_ms),
+      "Slowest 1%": row => quantile(row.latency, 0.99, row.max_ms),
       Max: row => ms(row.replies ? row.max_ms : undefined),
       "Over 100 ms": slowFinding,
     });
