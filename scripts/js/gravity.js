@@ -61,54 +61,50 @@ function handleResponseStream({ response, outputElement, alertInfo, gravityBtn, 
 
   const reader = response.body.getReader();
 
-  function pump(controller) {
-    return reader.read().then(({ done, value }) => {
-      // When no more data needs to be consumed, close the stream
-      if (done) {
-        controller.close();
-        alertInfo.addClass("d-none");
-        gravityBtn.removeAttribute("disabled");
-        return;
-      }
-
-      // Enqueue the next data chunk into our target stream
-      controller.enqueue(value);
-      const text = new TextDecoder().decode(value);
-      parseLines(outputElement, text);
-
-      if (text.includes("Done.")) {
+  return readGravityOutput(reader, outputElement)
+    .then(() => {
+      // Only the final status counts. FTL can report a failure after HTTP 200.
+      if (outputElement.textContent.trimEnd().endsWith("[✓] Done.")) {
         alertSuccess.removeClass("d-none");
       }
-
-      return pump(controller);
+    })
+    .catch(error => {
+      utils.showAlert("error", "", "Gravity output interrupted", error.message);
+    })
+    .finally(() => {
+      alertInfo.addClass("d-none");
+      gravityBtn.removeAttribute("disabled");
     });
-  }
-
-  return new ReadableStream({
-    start(controller) {
-      return pump(controller);
-    },
-  });
 }
 
-function parseLines(outputElement, text) {
-  // text can contain multiple lines.
-  // We want to split the text before an "OVER" escape sequence to allow overwriting previous line when needed
-
-  // Splitting the text on "\r"
-  const lines = text.split(/(?=\r)/gu);
-
-  for (let line of lines) {
-    // Escape HTML to prevent XSS attacks (both in adlist URL and non-domain entries)
-    line = utils.escapeHtml(line);
-    if (line[0] === "\r") {
-      // This line starts with the "OVER" sequence. Replace them with "\n" before print
-      line = line.replaceAll("\r\u{1B}[K", "\n").replaceAll("\r", "\n");
-
-      // Last line from the textarea will be overwritten, so we remove it
-      const lastLineIndex = outputElement.innerHTML.lastIndexOf("\n");
-      outputElement.innerHTML = outputElement.innerHTML.substring(0, lastLineIndex);
+async function readGravityOutput(reader, outputElement) {
+  const decoder = new TextDecoder();
+  let pending = "";
+  while (true) {
+    // Each read depends on the previous chunk and the end-of-stream flag.
+    // eslint-disable-next-line no-await-in-loop
+    const { done, value } = await reader.read();
+    const text = decoder.decode(value, { stream: !done });
+    if (text) {
+      // A chunk can split a UTF-8 character, an ANSI sequence or a progress line.
+      const lines = (pending + text).split("\n");
+      pending = lines.at(-1);
+      parseLines(outputElement, lines);
     }
+
+    if (done) {
+      return;
+    }
+  }
+}
+
+function parseLines(outputElement, lines) {
+  // Replace only the unfinished line, keeping completed lines and selections intact.
+  outputElement.lastElementChild?.remove();
+  for (const [index, text] of lines.entries()) {
+    // Gravity uses a carriage return and erase code to overwrite progress.
+    const visible = (text.split("\r").findLast(Boolean) ?? "").replace("\u{1B}[K", "");
+    let line = utils.escapeHtml(visible);
 
     // Track the number of opening spans
     let spanCount = 0;
@@ -149,8 +145,12 @@ function parseLines(outputElement, text) {
       return match; // Return unchanged if not recognized
     });
 
-    // Append the new text to the end of the output
-    outputElement.innerHTML += line;
+    const row = document.createElement("span");
+    row.innerHTML = line;
+    outputElement.append(row);
+    if (index < lines.length - 1) {
+      outputElement.append("\n");
+    }
   }
 }
 
