@@ -24,7 +24,6 @@ Chart.defaults.set("plugins.deferred", {
 
 // Functions to update data in page
 
-let failures = 0;
 function updateQueriesOverTime() {
   $.getJSON(document.body.dataset.apiurl + "/history", data => {
     // Remove graph if there are no results (e.g. new
@@ -80,17 +79,11 @@ function updateQueriesOverTime() {
     timeLineChart.update();
   })
     .done(() => {
-      failures = 0;
       utils.setTimer(updateQueriesOverTime, REFRESH_INTERVAL.history);
     })
-    .fail(() => {
-      failures++;
-      if (failures < 5) {
-        // Try again ´only if this has not failed more than five times in a row
-        utils.setTimer(updateQueriesOverTime, 0.1 * REFRESH_INTERVAL.history);
-      }
-    })
     .fail(data => {
+      // Try again sooner than after a success
+      utils.setTimer(updateQueriesOverTime, 0.1 * REFRESH_INTERVAL.history);
       apiFailure(data);
     });
 }
@@ -129,7 +122,7 @@ function updateQueryTypesPie() {
     //https://www.chartjs.org/docs/latest/developers/updates.html#preventing-animations
     queryTypePieChart.update("none");
   })
-    .done(() => {
+    .always(() => {
       utils.setTimer(updateQueryTypesPie, REFRESH_INTERVAL.query_types);
     })
     .fail(data => {
@@ -195,17 +188,11 @@ function updateClientsOverTime() {
   })
     .done(() => {
       // Reload graph after 10 minutes
-      failures = 0;
       utils.setTimer(updateClientsOverTime, REFRESH_INTERVAL.clients);
     })
-    .fail(() => {
-      failures++;
-      if (failures < 5) {
-        // Try again only if this has not failed more than five times in a row
-        utils.setTimer(updateClientsOverTime, 0.1 * REFRESH_INTERVAL.clients);
-      }
-    })
     .fail(data => {
+      // Try again sooner than after a success
+      utils.setTimer(updateClientsOverTime, 0.1 * REFRESH_INTERVAL.clients);
       apiFailure(data);
     });
 }
@@ -259,7 +246,7 @@ function updateForwardDestinationsPie() {
     queryTypePieChart.update("none");
     forwardDestinationPieChart.update("none");
   })
-    .done(() => {
+    .always(() => {
       utils.setTimer(updateForwardDestinationsPie, REFRESH_INTERVAL.upstreams);
     })
     .fail(data => {

@@ -177,8 +177,6 @@ function testCookies() {
   return ret;
 }
 
-let systemTimer;
-let versionTimer;
 function updateInfo() {
   updateSystemInfo();
   updateVersionInfo();
@@ -217,7 +215,6 @@ function updateQueryFrequency(intl, frequency) {
     .attr("title", title);
 }
 
-let ftlinfoTimer = null;
 function updateFtlInfo() {
   $.ajax({
     url: document.body.dataset.apiurl + "/info/ftl",
@@ -262,13 +259,9 @@ function updateFtlInfo() {
         "title",
         ftl.allow_destructive ? "" : "Destructive actions are disabled by a config setting"
       );
-
-      clearTimeout(ftlinfoTimer);
-      ftlinfoTimer = utils.setTimer(updateFtlInfo, REFRESH_INTERVAL.ftl);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateFtlInfo, REFRESH_INTERVAL.ftl))
+    .fail(apiFailure);
 }
 
 function updateSystemInfo() {
@@ -376,13 +369,9 @@ function updateSystemInfo() {
         moment.duration(1000 * system.uptime).humanize() + " (running since " + startdate + ")"
       );
       $("#sysinfo-system-overlay").hide();
-
-      clearTimeout(systemTimer);
-      systemTimer = utils.setTimer(updateSystemInfo, REFRESH_INTERVAL.system);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateSystemInfo, REFRESH_INTERVAL.system))
+    .fail(apiFailure);
 }
 
 function apiFailure(data) {
@@ -442,9 +431,11 @@ function versionCompare(v1, v2) {
 }
 
 function updateVersionInfo() {
-  $.ajax({
+  const request = $.ajax({
     url: document.body.dataset.apiurl + "/info/version",
-  }).done(data => {
+  });
+  request.always(() => utils.setTimer(updateVersionInfo, REFRESH_INTERVAL.version));
+  request.done(data => {
     const version = data.version;
     let updateAvailable = false;
     let dockerUpdate = false;
@@ -595,9 +586,6 @@ function updateVersionInfo() {
         )
         .addClass("w-100");
     }
-
-    clearTimeout(versionTimer);
-    versionTimer = utils.setTimer(updateVersionInfo, REFRESH_INTERVAL.version);
   });
 }
 
