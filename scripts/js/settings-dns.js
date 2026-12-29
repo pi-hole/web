@@ -362,15 +362,12 @@ function addRevServer() {
     values.pop();
   }
 
-  // Add the new values to the textarea
-  $(".revServers").val($(".revServers").val() + "\n" + values.join(","));
-
-  // Clear the table footer fields
-  $("#revServers-table tfoot [contenteditable]").text("");
-  $("#revServers-table tfoot input[type=checkbox]").prop("checked", false);
-
-  // Save changes with message
-  saveRevServerData("Added values: " + values.join(", "));
+  const lines = getRevServerLines();
+  lines.push(values.join(","));
+  saveRevServerData(lines, "Added values: " + values.join(", ")).done(() => {
+    $("#revServers-table tfoot [contenteditable]").text("");
+    $("#revServers-table tfoot input[type=checkbox]").prop("checked", false);
+  });
 }
 
 // Button to add a new reverse server
@@ -388,9 +385,6 @@ function saveRecord() {
   values[2] = $(".revserver-ip", row).text();
   values[3] = $(".revserver-domain", row).text();
 
-  // Remove "editing" class from the row. Buttons will be shown/hidden via CSS
-  row.removeClass("editing");
-
   // Reject empty network range and server IP
   if (values[1] === "" || values[2] === "") {
     // Show error message
@@ -403,15 +397,9 @@ function saveRecord() {
     values.pop();
   }
 
-  // Get the values from the textarea
   const lines = getRevServerLines();
-
-  // Update the edited line on the textarea
   lines[index] = values.join(",");
-  $(".revServers").val(lines.join("\n"));
-
-  // Save changes with message
-  saveRevServerData("Updated values: " + values.join(", "));
+  saveRevServerData(lines, "Updated values: " + values.join(", "));
 }
 
 function restoreRecord() {
@@ -421,7 +409,7 @@ function restoreRecord() {
   // Reset values using "data-initial-value"
   $(".revserver-chkbox input", row).prop(
     "checked",
-    $(".revserver-chkbox input", row).attr("data-initial-value")
+    $(".revserver-chkbox", row).attr("data-initial-value") === "true"
   );
   $('[contenteditable="true"]', row).text(function () {
     return $(this).attr("data-initial-value");
@@ -439,16 +427,9 @@ function restoreRecord() {
 function deleteRecord() {
   // Find the row index (this is also the index of the deleted row)
   const index = $(this).closest("tr").attr("data-index");
-
-  // Get the current lines from the textarea
   const lines = getRevServerLines();
-
-  // Remove the deleted line and update the textearea
   lines.splice(index, 1);
-  $(".revServers").val(lines.join("\n"));
-
-  // Save changes with message
-  saveRevServerData("Line successfully deleted");
+  saveRevServerData(lines, "Line successfully deleted");
 }
 
 function processDNSConfig() {
@@ -485,9 +466,12 @@ $(() => {
 });
 
 // Save the Reverse Servers data via API and recreate the table with updated values
-function saveRevServerData(msg) {
-  // Get the data from the textarea
-  const data = getRevServerLines();
+function saveRevServerData(data, msg) {
+  // Prevent a second save while this one is pending
+  const table = $("#revServers-table");
+  const saveButton = $(".save-button");
+  table.prop("inert", true);
+  saveButton.prop("disabled", true);
 
   globalThis.toasts.revServers = utils.showAlert(
     "info",
@@ -497,7 +481,7 @@ function saveRevServerData(msg) {
     null
   );
   // Call the API to save only the dns.revServers option
-  $.ajax({
+  return $.ajax({
     url: document.body.dataset.apiurl + "/config",
     method: "PATCH",
     dataType: "json",
@@ -505,8 +489,13 @@ function saveRevServerData(msg) {
     data: JSON.stringify({ config: { dns: { revServers: data } } }),
     contentType: "application/json; charset=utf-8",
   })
+    .always(() => {
+      table.prop("inert", false);
+      saveButton.prop("disabled", false);
+    })
     .done(() => {
-      utils.enableAll();
+      // The next change starts from this textarea, so it only gets lists FTL has accepted
+      $(".revServers").val(data.join("\n"));
       utils.showAlert(
         "success",
         "fa-solid fa-fw fa-floppy-disk",
@@ -517,13 +506,9 @@ function saveRevServerData(msg) {
       // Show loading overlay (without reloading the page)
       utils.loadingOverlay(false);
 
-      // Reset the table to show the updated data
-      // Remove all rows from the table, then create rows with the updated data and finally redraw the table
-      const table = $("#revServers-table").DataTable();
-      table.clear().rows.add(getRevServerArray()).draw();
+      table.DataTable().clear().rows.add(getRevServerArray()).draw();
     })
     .fail((response, exception) => {
-      utils.enableAll();
       utils.showAlert(
         "error",
         "",
