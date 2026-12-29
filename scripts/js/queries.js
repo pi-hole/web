@@ -78,7 +78,7 @@ function initDateRangePicker(data) {
   }
 
   const minDateMoment = moment.unix(beginningOfTime);
-  const maxDateMoment = moment.unix(endOfTime);
+  let maxDateMoment = moment.unix(endOfTime);
   const buildRanges = () => ({
     "Last 10 Minutes": [moment().subtract(10, "minutes"), moment()],
     "Last Hour": [moment().subtract(1, "hours"), moment()],
@@ -123,6 +123,9 @@ function initDateRangePicker(data) {
 
   querytime.on("show.daterangepicker", (_, picker) => {
     // Refresh relative ranges so options like "Last 10 Minutes" are based on now.
+    // A tab can stay open past midnight. Advance the calendar limit as well.
+    maxDateMoment = moment().endOf("day");
+    picker.maxDate = maxDateMoment.clone();
     picker.ranges = buildRanges();
     picker.updateView();
     picker.updateCalendars();
