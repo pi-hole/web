@@ -642,9 +642,40 @@ $(() => {
       details: false,
     },
     serverSide: true,
+    buttons: [
+      {
+        extend: "csv",
+        text: "Export to CSV",
+        bom: true, // Adds UTF-8 Byte Order Mark so Excel displays 'µ' properly
+        action(e, dt, node, config, cb) {
+          const self = this;
+          const oldStart = dt.settings()[0]._iDisplayStart;
+
+          dt.one("preXhr", function (e, s, data) {
+            data.start = 0;
+            data.length = 0;
+
+            dt.one("preDraw", function (e, settings) {
+              DataTable.ext.buttons.csvHtml5.action.call(self, e, dt, node, config, cb);
+
+              dt.one("preXhr", function (e, s, data) {
+                settings._iDisplayStart = oldStart;
+                data.start = oldStart;
+              });
+
+              setTimeout(() => dt.ajax.reload(null, false), 0);
+                return false;
+              });
+            });
+
+          dt.ajax.reload();
+        },
+      },
+    ],
     dom:
-      "<'row'<'col-sm-4'l><'col-sm-8'p>>" +
-      "<'row'<'col-sm-12'tr>>" +
+      "<'row'<'col-sm-12'l>>" +
+      "<'row'<'col-sm-4'B><'col-sm-8'p>>" +
+      "<'row'<'col-sm-12'<'table-responsive'tr>>>" +
       "<'row'<'col-sm-5'i><'col-sm-7'p>>",
     processing: false,
     order: [[0, "desc"]],
