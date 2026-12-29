@@ -196,6 +196,15 @@ function saveSettings() {
     return;
   }
 
+  // Confirm open rows of the static DHCP table, only confirmed rows are part of the settings.
+  // Rows with invalid values stay open and show an error.
+  for (const button of document.querySelectorAll("#StaticDHCPTable .save-static-row")) {
+    button.click();
+    if (button.isConnected) {
+      return;
+    }
+  }
+
   // Sending untouched fields would overwrite changes made in another tab.
   const settings = Object.create(null);
   for (const [key, value] of readSettings()) {
