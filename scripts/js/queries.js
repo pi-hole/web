@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license.  */
 
-/* global moment:false, utils:false, REFRESH_INTERVAL:false */
+/* global apiFailure:false, moment:false, utils:false, REFRESH_INTERVAL:false */
 
 "use strict";
 
@@ -24,6 +24,8 @@ const defaultViewKey = "query-log-default-view";
 
 let table = null;
 let cursor = null;
+let latestRequest;
+const queryError = $('<div class="alert alert-danger" role="alert"></div>');
 const filters = [
   "client_ip",
   "client_name",
@@ -41,8 +43,11 @@ function getDnssecConfig() {
   $.getJSON(document.body.dataset.apiurl + "/config/dns/dnssec", data => {
     doDNSSEC = data.config.dns.dnssec;
 
-    // redraw the table to show the icons when the API call returns
-    $("#all-queries").DataTable().draw();
+    // Redraw the table to show the icons. If the first request is still pending,
+    // its rows are drawn with them anyway.
+    if (doDNSSEC && table.rows().any()) {
+      table.draw(false);
+    }
   });
 }
 
@@ -134,15 +139,38 @@ function initDateRangePicker(data) {
 }
 
 function handleAjaxError(xhr, textStatus) {
-  if (textStatus === "timeout") {
-    alert("The server took too long to send the data.");
-  } else {
-    alert("An unknown error occurred while loading the data.\n" + xhr.responseText);
+  // Ignore the failure of a request that was already replaced by a newer one
+  if (xhr !== latestRequest) {
+    return;
   }
 
-  $("#all-queries_processing").hide();
-  table.clear();
-  table.draw();
+  // Reload the page if the session expired
+  apiFailure(xhr);
+
+  // The next request starts from the newest query again
+  cursor = null;
+
+  let hint = "Click Refresh to try again.";
+  if (xhr.status >= 400 && xhr.status < 500) {
+    // Repeating a rejected request does not help
+    liveMode = false;
+    $("#live").prop("checked", false);
+    hint = "Check the filters and click Refresh.";
+  } else if (liveMode) {
+    utils.setTimer(liveUpdate, 5 * REFRESH_INTERVAL.query_log);
+    hint = "Trying again in a moment.";
+  }
+
+  let message = "Could not update the list.";
+  if (textStatus === "timeout") {
+    message = "The server took too long to respond.";
+  } else if (!table.rows().any()) {
+    message = "Could not load the queries.";
+  }
+
+  // Do not draw the table here, this would repeat the failed request
+  $("#all-queries .dt-empty").text("No data loaded");
+  queryError.text(`${message} ${hint}`).prependTo("#recent-queries > .card-body");
 }
 
 function parseQueryStatus(data) {
@@ -611,6 +639,9 @@ $(() => {
   table = $("#all-queries").DataTable({
     ajax: {
       url: apiURL,
+      beforeSend(xhr) {
+        latestRequest = xhr;
+      },
       error: handleAjaxError,
       dataSrc: "queries",
       data(d) {
@@ -746,6 +777,8 @@ $(() => {
       }
     },
     drawCallback() {
+      queryError.detach();
+
       // Re-open details rows that were expanded before the table was redrawn
       if (expandedRows.size === 0) {
         return;
@@ -860,9 +893,6 @@ $(() => {
 function refreshTable(resetPage = true) {
   // Set cursor to NULL so we pick up newer queries
   cursor = null;
-
-  // Clear table
-  table.clear();
 
   // Source data from API
   const activeFilters = parseFilters();
