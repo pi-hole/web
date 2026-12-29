@@ -148,24 +148,21 @@ function fillDNSupstreams(value, servers) {
 }
 
 function setInterfaceName(name) {
-  // If dns.interface is empty in pihole.toml, we use the first interface
-  // (same default value used by FTL)
-  if (name === "") {
-    $.ajax({
-      url: document.body.dataset.apiurl + "/network/gateway",
-      async: false,
-    })
-      .done(data => {
-        name = data.gateway[0].interface;
-      })
-      .fail(data => {
-        apiFailure(data);
-        name = "not found";
-      });
+  const labels = $("#interface-name-1, #interface-name-2");
+  if (name !== "") {
+    labels.text(name);
+    return;
   }
 
-  $("#interface-name-1").text(name);
-  $("#interface-name-2").text(name);
+  $.get(document.body.dataset.apiurl + "/network/gateway")
+    .done(data => {
+      // Match FTL's get_gateway_name() when no default route has an interface.
+      labels.text(data.gateway.find(route => route.interface)?.interface ?? "eth0");
+    })
+    .fail(data => {
+      labels.text("not found");
+      apiFailure(data);
+    });
 }
 
 // Update the textfield with manual upstream servers only
