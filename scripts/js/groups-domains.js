@@ -136,10 +136,8 @@ function initTable() {
       // Hide buttons if all domains were deleted
       const hasRows = this.api().rows({ filter: "applied" }).data().length > 0;
       $(".datatable-bt").css("visibility", hasRows ? "visible" : "hidden");
-
-      $('button[id^="deleteDomain_"]').on("click", deleteDomain);
     },
-    rowCallback(row, data) {
+    createdRow(row, data) {
       const dataId = utils.hexEncode(data.domain) + "_" + data.type + "_" + data.kind;
       $(row).attr("data-id", dataId);
       // Tooltip for domain
@@ -278,7 +276,7 @@ function initTable() {
         '">' +
         '<span class="far fa-trash-alt"></span>' +
         "</button>";
-      $("td:eq(6)", row).html(button);
+      $("td:eq(6)", row).html(button).find("button").on("click", deleteDomain);
     },
     select: {
       style: "multi",
@@ -393,6 +391,8 @@ function initTable() {
     table.order([[0, "asc"]]).draw();
     $("#resetButton").addClass("d-none");
   });
+
+  return table;
 }
 
 // Enable "filter by type" functionality, using checkboxes
