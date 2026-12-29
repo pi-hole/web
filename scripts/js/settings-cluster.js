@@ -312,6 +312,7 @@ function linkState(a, b) {
 const nodeKey = entry => entry.url ?? "self";
 let selectedNode = null;
 let lastRender = null;
+let lastTopology = null;
 
 function renderTopology(list) {
   const svg = document.querySelector("#cluster-topology");
@@ -435,11 +436,18 @@ function renderTopology(list) {
 
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("height", height);
-  // Redrawn on every poll, so keyboard focus is carried over
+
+  // Keep the focused node and its running animations on unchanged polls.
+  const topology = parts.join("\n");
+  if (topology === lastTopology) {
+    return;
+  }
+
   const focused = svg.contains(document.activeElement) ? document.activeElement.dataset.node : null;
-  svg.innerHTML = parts.join("\n");
+  svg.innerHTML = topology;
+  lastTopology = topology;
   if (focused) {
-    svg.querySelector(`[data-node="${CSS.escape(focused)}"]`)?.focus();
+    svg.querySelector(`[data-node="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 }
 
@@ -541,6 +549,8 @@ function setupTopology() {
     }
 
     event.preventDefault();
+    // AdminLTE would also call click(), which SVG groups do not implement.
+    event.stopPropagation();
     pick(event);
   });
   addEventListener("resize", () => lastRender && renderTopology(lastRender[0]));
@@ -991,9 +1001,13 @@ async function refresh() {
   document.querySelector("#cluster-not-running-why").textContent =
     settings.members.length === 0 ? "No members are configured." : "See the FTL log for why.";
 
-  const pin = cluster.node.pin;
+  const pin = cluster.node.pin ?? "";
   document.querySelector("#pin-card").hidden = !pin;
-  document.querySelector("#node-pin").textContent = pin ?? "";
+  // Replacing the text clears a fingerprint selected for copying.
+  const fingerprint = document.querySelector("#node-pin");
+  if (fingerprint.textContent !== pin) {
+    fingerprint.textContent = pin;
+  }
 
   const list = members(cluster);
   renderNodes(list, cluster);
