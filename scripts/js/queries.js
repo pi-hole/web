@@ -557,7 +557,14 @@ $("#live").prop("checked", liveMode);
 $("#live").on("click", function () {
   liveMode = $(this).prop("checked");
   if (liveMode) {
-    until = null; // Live updates have no upper time limit.
+    // Live updates have no upper time limit, show this in the date picker, too
+    until = null;
+    const picker = $("#querytime").data("daterangepicker");
+    if (picker) {
+      picker.maxDate = moment().endOf("day");
+      picker.setEndDate(picker.maxDate);
+    }
+
     liveUpdate();
   }
 });
