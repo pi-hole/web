@@ -99,6 +99,8 @@ function initDateRangePicker(data) {
   });
 
   const querytime = $("#querytime");
+  querytime.prop("disabled", false).removeClass("disabled");
+  $("#querytime-note").empty();
   querytime.daterangepicker(
     {
       timePicker: true,
