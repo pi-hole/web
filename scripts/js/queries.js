@@ -362,6 +362,9 @@ function formatInfo(data) {
     return item + `${value}</div>`;
   };
 
+  // Always show query type
+  const queryTypeInfo = addDetail("Query type", utils.escapeHtml(data.type));
+
   let statusInfo = "";
   if (queryStatus.colorClass !== false) {
     statusInfo = addDetail(
@@ -377,13 +380,13 @@ function formatInfo(data) {
       data.domain !== "hidden"
         ? `, <a href="search?domain=${encodeURIComponent(queryStatus.isCNAME ? data.cname : data.domain)}" target="_blank">search lists</a>`
         : "";
-    listInfo = addDetail(null, `Query was ${queryStatus.matchText}${searchLink}`);
+    listInfo = addDetail("", `Query was ${queryStatus.matchText}${searchLink}`);
   }
 
   let cnameInfo = "";
   if (queryStatus.isCNAME) {
     cnameInfo = addDetail(
-      null,
+      "",
       `Query was blocked during CNAME inspection of ${utils.escapeHtml(data.cname)}`
     );
   }
@@ -419,11 +422,12 @@ function formatInfo(data) {
     dbInfo = addDetail("Database ID", data.id);
   }
 
-  // Always show reply info, add reply delay if applicable
+  // Always show reply info. Add reply time if applicable
   let replyInfo = "";
+  const replyTime = " (" + formatReplyTime(data.reply.time, "display") + ")";
   replyInfo =
     data.reply.type !== "UNKNOWN"
-      ? addDetail("Reply", utils.escapeHtml(data.reply.type))
+      ? addDetail("Reply", utils.escapeHtml(data.reply.type) + replyTime)
       : addDetail("Reply", "No reply received");
 
   // Show extended DNS error if applicable
@@ -444,6 +448,7 @@ function formatInfo(data) {
   return (
     '<div class="d-sm-flex flex-wrap column-gap-4 row-gap-1">' +
     addDetail("Received on", moment.unix(data.time).format("Y-MM-DD HH:mm:ss.SSS z")) +
+    queryTypeInfo +
     clientInfo +
     dnssecInfo +
     edeInfo +
