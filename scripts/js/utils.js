@@ -494,6 +494,8 @@ function createGroupSelect(selectEl, options = {}) {
     // would otherwise cut it off (bootstrap-select used container: "body"
     // for the same reason).
     dropdownParent: "body",
+    // Keep the action buttons available even when every group is selected.
+    shouldOpen: true,
     ...options,
   });
 
@@ -509,6 +511,7 @@ function createGroupSelect(selectEl, options = {}) {
   });
   actionsBox.querySelector(".select-none").addEventListener("click", () => {
     ts.clear();
+    ts.refreshOptions(false);
   });
   ts.dropdown.prepend(actionsBox);
 
