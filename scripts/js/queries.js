@@ -783,8 +783,8 @@ $(() => {
           this.footer().replaceChildren(input);
 
           // Event listener for user input
-          input.addEventListener("keyup", () => {
-            if (this.search() !== this.value) {
+          input.addEventListener("input", () => {
+            if (this.search() !== input.value) {
               this.search(input.value).draw();
             }
           });
