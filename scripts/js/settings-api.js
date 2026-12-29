@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, setConfigValues: false, apiFailure: false, QRious: false */
+/* global settingsLoaded:false, utils:false, setConfigValues: false, apiFailure: false, QRious: false */
 
 "use strict";
 
@@ -362,6 +362,7 @@ function processWebServerConfig() {
   })
     .done(data => {
       setConfigValues("webserver", "webserver", data.config.webserver);
+      settingsLoaded();
       if (data.config.webserver.api.app_pwhash.value.length > 0) {
         apppwSet = true;
         $("#existing_apppw_warning").show();

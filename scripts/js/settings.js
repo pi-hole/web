@@ -135,10 +135,15 @@ function setConfigValues(topic, key, value) {
   }
 }
 
-function saveSettings() {
-  const settings = {};
-  utils.disableAll();
-  $("[data-key]").each(function () {
+// Compare the values as the form represents them, including merged DNS providers.
+let initialSettings = null;
+globalThis.settingsLoaded = () => {
+  initialSettings = readSettings();
+};
+
+function readSettings() {
+  const values = new Map();
+  $(":input[data-key]").each(function () {
     const key = $(this).data("key");
     let value = $(this).val();
 
@@ -174,22 +179,48 @@ function saveSettings() {
       value = value === "" ? NaN : Number(value);
     }
 
+    values.set(key, value);
+  });
+
+  return values;
+}
+
+function saveSettings() {
+  if (initialSettings === null) {
+    utils.showAlert(
+      "warning",
+      "",
+      "Settings have not loaded",
+      "Wait for the settings to load or reload the page."
+    );
+    return;
+  }
+
+  // Sending untouched fields would overwrite changes made in another tab.
+  const settings = Object.create(null);
+  for (const [key, value] of readSettings()) {
+    if (JSON.stringify(value) === JSON.stringify(initialSettings.get(key))) {
+      continue;
+    }
+
     // Build deep object
     // Transform "foo.bar.baz" into {foo: {bar: {baz: value}}}
     const parts = key.split(".");
-    const obj = {};
-    let tmp = obj;
-    for (let i = 0; i < parts.length - 1; i++) {
-      tmp[parts[i]] = {};
-      tmp = tmp[parts[i]];
+    let target = settings;
+    for (const part of parts.slice(0, -1)) {
+      target[part] ??= Object.create(null);
+      target = target[part];
     }
 
-    tmp[parts.at(-1)] = value;
+    target[parts.at(-1)] = value;
+  }
 
-    // Merge deep object into settings
-    $.extend(true, settings, obj);
-  });
+  if (Object.keys(settings).length === 0) {
+    utils.showAlert("info", "", "No changes to save", "");
+    return;
+  }
 
+  utils.disableAll();
   globalThis.toasts.settings = utils.showAlert(
     "info",
     "",

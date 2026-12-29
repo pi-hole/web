@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, setConfigValues: false, apiFailure: false */
+/* global settingsLoaded:false, utils:false, setConfigValues: false, apiFailure: false */
 
 "use strict";
 globalThis.toasts ??= {};
@@ -460,6 +460,7 @@ function processDNSConfig() {
       fillDNSupstreams(data.config.dns.upstreams, data.dns_servers);
       setInterfaceName(data.config.dns.interface.value);
       setConfigValues("dns", "dns", data.config.dns);
+      settingsLoaded();
     })
     .done(() => {
       // This will be executed only after the done block above is executed

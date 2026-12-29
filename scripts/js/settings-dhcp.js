@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, setConfigValues: false, apiFailure: false, bootstrap: false */
+/* global settingsLoaded:false, utils:false, setConfigValues: false, apiFailure: false, bootstrap: false */
 
 "use strict";
 
@@ -242,6 +242,7 @@ function processDHCPConfig() {
     .done(data => {
       fillDHCPhosts(data.config.dhcp.hosts);
       setConfigValues("dhcp", "dhcp", data.config.dhcp);
+      settingsLoaded();
     })
     .fail(data => {
       apiFailure(data);
