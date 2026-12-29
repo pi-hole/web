@@ -672,13 +672,27 @@ async function suggestAddress() {
 function setupControls() {
   const save = document.querySelector("#cluster-save");
   save.addEventListener("click", () => {
+    // A different tab or cluster member may have changed the other setting
+    // since our last poll. Only send fields edited on this page.
+    const cluster = {};
+    const toggle = document.querySelector("#toggle-failover");
+    const field = document.querySelector("#vip-address");
+    if (String(toggle.checked) !== toggle.dataset.saved) {
+      cluster.dhcp = { failover: toggle.checked };
+    }
+
+    const address = field.value.trim();
+    if (address !== field.dataset.saved) {
+      cluster.vip = { address };
+    }
+
+    if (Object.keys(cluster).length === 0) {
+      utils.showAlert("info", "", "No changes to save", "");
+      return;
+    }
+
     save.disabled = true;
-    const failover = document.querySelector("#toggle-failover").checked;
-    const address = document.querySelector("#vip-address").value.trim();
-    patchConfig(
-      { cluster: { dhcp: { failover }, vip: { address } } },
-      "Error while applying settings"
-    )
+    patchConfig({ cluster }, "Error while applying settings")
       .then(answer => {
         if (!answer) {
           return;
