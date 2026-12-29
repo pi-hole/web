@@ -557,6 +557,7 @@ function getAPIURL(queryFilters) {
 }
 
 let liveMode = false;
+const expandedRows = new Set();
 $("#live").prop("checked", liveMode);
 $("#live").on("click", function () {
   liveMode = $(this).prop("checked");
@@ -566,7 +567,8 @@ $("#live").on("click", function () {
 
 function liveUpdate() {
   if (liveMode) {
-    refreshTable();
+    // Keep the user on the page they are viewing
+    refreshTable(false);
   }
 }
 
@@ -743,6 +745,25 @@ $(() => {
         $("td:eq(6)", row).html(querystatus.buttontext);
       }
     },
+    drawCallback() {
+      // Re-open details rows that were expanded before the table was redrawn
+      if (expandedRows.size === 0) {
+        return;
+      }
+
+      //eslint-disable-next-line no-void
+      void this.api()
+        .rows()
+        .every(function () {
+          const data = this.data();
+          if (expandedRows.has(data.id)) {
+            this.child(formatInfo(data), "details-row").show();
+            $(this.node()).addClass("shown");
+          }
+
+          return null;
+        });
+    },
     initComplete() {
       //eslint-disable-next-line no-void
       void this.api()
@@ -777,15 +798,14 @@ $(() => {
   $("#all-queries tbody").on("click", "button", function (event) {
     const button = $(this);
     const tr = button.parents("tr");
-    const allowButton = button[0].classList.contains("text-green");
-    const denyButton = button[0].classList.contains("text-red");
+    const allowButton = button[0].classList.contains("btn-whitelist");
+    const denyButton = button[0].classList.contains("btn-blacklist");
     const data = table.row(tr).data();
     if (denyButton) {
       utils.addFromQueryLog(data.domain, "deny");
     } else if (allowButton) {
       utils.addFromQueryLog(data.domain, "allow");
     }
-    // else: no (colorful) button, so nothing to do
 
     // Prevent tr click even tto be triggered for row from opening/closing
     event.stopPropagation();
@@ -801,18 +821,23 @@ $(() => {
     const tr = $(this);
     const row = table.row(tr);
 
+    const queryId = row.data().id;
+
     if (row.child.isShown()) {
       // This row is already open - close it
       row.child.hide();
       tr.removeClass("shown");
+      expandedRows.delete(queryId);
     } else {
       // Open this row. Add a class to the row
       row.child(formatInfo(row.data()), "details-row").show();
       tr.addClass("shown");
+      expandedRows.add(queryId);
     }
   });
 
-  $("#refresh").on("click", refreshTable);
+  // Applying (new) filters starts again from the first page
+  $("#refresh").on("click", () => refreshTable());
   $("[data-query-view]").on("click", event => {
     applyQueryView(event.currentTarget.dataset.queryView);
   });
@@ -832,7 +857,7 @@ $(() => {
   });
 });
 
-function refreshTable() {
+function refreshTable(resetPage = true) {
   // Set cursor to NULL so we pick up newer queries
   cursor = null;
 
@@ -845,5 +870,8 @@ function refreshTable() {
   activeFilters.from = from;
   activeFilters.until = until;
   const apiUrl = getAPIURL(activeFilters);
-  table.ajax.url(apiUrl).draw();
+  // Changed filters start again from page 1, as the current page may no longer exist
+  const filtersChanged = apiUrl !== table.ajax.url();
+  // draw(false) keeps the current paging position, draw() resets to page 1
+  table.ajax.url(apiUrl).draw(resetPage || filtersChanged);
 }

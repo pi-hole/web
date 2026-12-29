@@ -42,9 +42,11 @@ $(() => {
   // Domain suggestion handling
   let suggestTimeout;
   $("#new_domain").on("input", e => {
-    hideSuggestDomains();
+    $("#suggest_domains").hide();
     clearTimeout(suggestTimeout);
-    suggestTimeout = setTimeout(showSuggestDomains, 1000, e.target.value);
+    // A pasted URL is ready to parse. Keep the delay while the user is typing.
+    const delay = e.originalEvent?.inputType === "insertFromPaste" ? 0 : 1000;
+    suggestTimeout = setTimeout(showSuggestDomains, delay, e.target.value);
   });
 
   getGroups();
@@ -60,7 +62,7 @@ function showSuggestDomains(value) {
     return $('<button type="button" class="btn-link btn-block text-right">')
       .append($("<em>").text(hostname))
       .on("click", () => {
-        hideSuggestDomains();
+        suggestDomainEl.hide();
         newDomainEl.val(hostname);
       });
   }
@@ -79,10 +81,7 @@ function showSuggestDomains(value) {
       );
     }
 
-    suggestDomainEl.slideUp("fast", () => {
-      suggestDomainEl.html(suggestTable);
-      suggestDomainEl.slideDown("fast");
-    });
+    suggestDomainEl.html(suggestTable).show();
   } catch (error) {
     const { message } = error;
     const isValidUrlError =
@@ -93,10 +92,6 @@ function showSuggestDomains(value) {
       throw error;
     }
   }
-}
-
-function hideSuggestDomains() {
-  $("#suggest_domains").slideUp("fast");
 }
 
 function initTable() {
