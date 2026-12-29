@@ -120,14 +120,14 @@ mg.include('scripts/lua/header_authenticated.lp','r')
                             <div class="col">
                                 <dl class="footnote">
                                     <dt>*</dt>
-                                    <dd>These input fields allow manual input as well.<br>Use <code>*</code> for wildcard search. An <code>_</code> can be used as a single-character wildcard. If you want to search for <code>_</code> explicitly, then you must escape it like <code>\_</code>.</dd>
+                                    <dd>You can also type here.<br>Use <code>*</code> to match any text and <code>_</code> to match a single character. Use <code>\_</code> to match <code>_</code> itself.</dd>
                                 </dl>
                             </div>
                         </div>
                     </div>
                     <!-- /.card-body -->
                     <div class="card-footer">
-                        <div class="float-end">Click "Refresh" below to apply. With "Live update" enabled, changes are also applied automatically.</div>
+                        <div class="float-end">Click "Refresh" to apply, or turn on "Live update".</div>
                     </div>
                     <!-- /.card -->
                 </div>
