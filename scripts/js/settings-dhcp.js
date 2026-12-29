@@ -447,7 +447,7 @@ $(() => {
   processDHCPConfig();
   $("#dhcp-hosts").on("input", () => {
     // Don't rebuild the table while a row is being edited (a Save button exists),
-    // otherwise unsaved cell edits would be silently destroyed by tbody.empty()
+    // otherwise unsaved cell edits would be lost
     if ($("#StaticDHCPTable .save-static-row").length > 0) {
       return;
     }
@@ -489,10 +489,7 @@ $(document).on("focus input", "#StaticDHCPTable td[contenteditable]", function (
 // On table redraw, ensure all buttons are enabled and hints are removed
 function renderStaticDHCPTable(focusRow) {
   const page = staticDHCPTable?.page();
-  // Restore detached pages before rebuilding from the authoritative textarea.
-  staticDHCPTable?.destroy();
-  const tbody = $("#StaticDHCPTable tbody");
-  tbody.empty();
+  const rows = [];
   const lines = $("#dhcp-hosts").val().split(/\r?\n/u);
   for (const [idx, line] of lines.entries()) {
     const parsed = parseStaticDHCPLine(line);
@@ -550,11 +547,10 @@ function renderStaticDHCPTable(focusRow) {
     // Append a last cell containing the buttons
     tr.append($('<td class="actions"></td>').append(delBtn, " ", addBtn));
 
-    tbody.append(tr);
+    rows.push(tr[0]);
   }
 
-  tbody.find(".delete-static-row, .add-static-row").prop("disabled", false);
-  staticDHCPTable = $("#StaticDHCPTable").DataTable({
+  staticDHCPTable ??= $("#StaticDHCPTable").DataTable({
     order: [[1, "asc"]],
     columnDefs: [
       { targets: 1, type: "ip-address" },
@@ -578,9 +574,11 @@ function renderStaticDHCPTable(focusRow) {
     },
   });
 
+  // Keep the search, ordering and controls while replacing the rows from the textarea.
+  staticDHCPTable.clear().rows.add(rows).draw(false);
   if (focusRow === undefined) {
-    if (page !== undefined) {
-      staticDHCPTable.page(Math.min(page, staticDHCPTable.page.info().pages - 1)).draw("page");
+    if (page !== undefined && page >= staticDHCPTable.page.info().pages) {
+      staticDHCPTable.page("last").draw("page");
     }
   } else {
     // A new blank row may not match the current filter or sort next to its source.
