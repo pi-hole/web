@@ -12,7 +12,7 @@
 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute("content");
 const apiUrl = document.body.dataset.apiurl;
 
-let refreshTimer = null;
+const refreshInterval = 5000;
 let scanned = false;
 
 // The API's own message, plus its hint where it gives one
@@ -34,16 +34,15 @@ async function api(path, options = {}, action = null) {
       ...options,
       headers: { "X-CSRF-TOKEN": csrfToken, ...options.headers },
     });
+    if (response.ok) {
+      return await response.json();
+    }
   } catch {
     if (action !== null) {
       utils.showAlert("error", "", action, "This Pi-hole could not be reached");
     }
 
     return null;
-  }
-
-  if (response.ok) {
-    return response.json();
   }
 
   // An expired session goes back to the login page
@@ -955,7 +954,16 @@ function setupLeave() {
 }
 
 async function refresh() {
-  const [status, config] = await Promise.all([api("/cluster/status"), api("/config/cluster")]);
+  // Finish both reads before scheduling another poll. A late reply must not
+  // replace a newer snapshot, and a stalled read must not stop updates.
+  const next = performance.now() + refreshInterval;
+  const options = { signal: AbortSignal.timeout(2 * refreshInterval) };
+  const [status, config] = await Promise.all([
+    api("/cluster/status", options),
+    api("/config/cluster", options),
+  ]);
+  utils.setTimer(refresh, Math.max(0, next - performance.now()));
+
   const failed = !status || !config;
   document.querySelector("#cluster-error").hidden = !failed;
   if (failed) {
@@ -1000,6 +1008,4 @@ document.addEventListener("DOMContentLoaded", () => {
   setupControls();
   setupTopology();
   refresh();
-  refreshTimer = setInterval(refresh, 5000);
-  addEventListener("beforeunload", () => clearInterval(refreshTimer));
 });
