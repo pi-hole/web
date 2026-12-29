@@ -10,6 +10,7 @@
 "use strict";
 
 let GETDict = {};
+let pendingSearch;
 
 $(() => {
   GETDict = utils.parseQueryString();
@@ -36,19 +37,18 @@ function doSearch() {
   const partial = $("#partialMatch").is(":checked");
   const verb = partial ? "partially" : "exactly";
 
-  $.ajax({
+  // Only the most recent search should update the results.
+  pendingSearch?.abort();
+  ta.text("Searching...").show();
+  pendingSearch = $.ajax({
     method: "GET",
     url: document.body.dataset.apiurl + "/search/" + encodeURIComponent(q),
-    async: false,
     data: {
       partial,
       N,
     },
   })
     .done(data => {
-      ta.empty();
-      ta.show();
-
       const res = data.search;
       let result = "";
       const numDomains = res.domains.length;
@@ -194,10 +194,18 @@ function doSearch() {
           "using a more specific search term or increase N.<br>";
       }
 
-      ta.append(result);
+      ta.html(result);
     })
-    .fail(data => {
+    .fail((data, status) => {
+      if (status === "abort") {
+        return;
+      }
+
+      ta.text("Search failed.");
       apiFailure(data);
+    })
+    .always(() => {
+      pendingSearch = null;
     });
 }
 
