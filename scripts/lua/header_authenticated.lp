@@ -19,6 +19,9 @@ mg.include('header.lp','r')
     <script src="<?=pihole.fileversion('vendor/datatables-select/select.bootstrap5.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/datatables-buttons/dataTables.buttons.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/datatables-buttons/buttons.bootstrap5.min.js')?>"></script>
+    <script src="<?=pihole.fileversion('vendor/datatables-buttons/buttons.html5.min.js')?>"></script>
+    <script src="<?=pihole.fileversion('vendor/datatables-responsive/dataTables.responsive.min.js')?>"></script>
+    <script src="<?=pihole.fileversion('vendor/datatables-responsive/responsive.bootstrap5.min.js')?>"></script>
 <? end ?>
 <? if indexpage or scriptname == 'settings/system' then ?>
     <script src="<?=pihole.fileversion('vendor/chartjs/chart.umd.min.js')?>"></script>
