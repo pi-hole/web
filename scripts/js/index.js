@@ -109,7 +109,7 @@ function updateQueriesOverTime() {
     });
 }
 
-function showBreakdown(id, filter, items) {
+function showBreakdown(id, filter, items, queries) {
   const card = document.getElementById(id);
   const list = card.querySelector("ul");
   const template = document.getElementById("query-share");
@@ -138,7 +138,10 @@ function showBreakdown(id, filter, items) {
     list.replaceChildren(...rows);
   }
 
-  card.querySelector(":scope .card-header small").textContent = `${total.toLocaleString()} queries`;
+  // Some queries, e.g., those in progress, have no destination
+  const of = queries > total ? ` of ${queries.toLocaleString()}` : "";
+  card.querySelector(":scope .card-header small").textContent =
+    `${total.toLocaleString()}${of} queries`;
   card.querySelector(".overlay").hidden = true;
 }
 
@@ -273,7 +276,7 @@ function updateDestinations() {
         time > 0 ? `${time < 0.1 ? "<" + ms.format(0.1) : ms.format(time)} ms avg` : "";
       return { key, label: `${name || ip}#${port}`, count, detail, color: "queries-permitted" };
     });
-    showBreakdown("query-destinations", "upstream", destinations);
+    showBreakdown("query-destinations", "upstream", destinations, data.total_queries);
   })
     .done(() => utils.setTimer(updateDestinations, REFRESH_INTERVAL.upstreams))
     .fail(data => apiFailure(data));
