@@ -910,40 +910,32 @@ function loadingOverlay(reloadAfterTimeout = false) {
   return true;
 }
 
-// Function that calls a function only if the page is currently visible. This is
-// useful to prevent unnecessary API calls when the page is not visible (e.g.
-// when the user is on another tab).
-function callIfVisible(func) {
-  if (document.hidden) {
-    // Page is not visible, try again in 1 second
-    setTimeout(callIfVisible, 1000, func);
-    return;
-  }
-
-  // Page is visible, call function instead
-  func();
-}
-
-// Timer that calls a function after <interval> milliseconds but only if the
-// page is currently visible. We cancel possibly running timers for the same
-// function before starting a new one to prevent multiple timers running at
-// the same time causing unnecessary identical API calls when the page is
-// visible again.
-function setTimer(func, interval) {
-  // Cancel possibly running timer
+// Keep at most one refresh per function, including when it is already due
+// but waiting for a hidden tab to become visible.
+function setTimer(func, interval, repeat = false) {
   clearTimeout(func.timer);
-  // Start new timer
-  func.timer = setTimeout(callIfVisible, interval, func);
+  document.removeEventListener("visibilitychange", func.onVisible);
+
+  const run = () => {
+    if (document.hidden) {
+      document.addEventListener("visibilitychange", run, { once: true });
+      return;
+    }
+
+    if (repeat) {
+      func.timer = setTimeout(run, interval);
+    }
+
+    func();
+  };
+
+  func.onVisible = run;
+  func.timer = setTimeout(run, interval);
 }
 
 // Same as setTimer() but calls the function every <interval> milliseconds
 function setInter(func, interval) {
-  // Cancel possibly running timer
-  clearTimeout(func.timer);
-  // Start new timer
-  func.timer = setTimeout(callIfVisible, interval, func);
-  // Restart timer
-  setTimeout(setInter, interval, func, interval);
+  setTimer(func, interval, true);
 }
 
 /**

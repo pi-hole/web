@@ -157,8 +157,6 @@ function setMetrics(data, prefix) {
   }
 }
 
-let metricsTimer = null;
-
 function updateMetrics() {
   $.ajax({
     url: document.body.dataset.apiurl + "/info/metrics",
@@ -178,12 +176,9 @@ function updateMetrics() {
       );
 
       $("div[id^='sysinfo-metrics-overlay']").hide();
-      clearTimeout(metricsTimer);
-      metricsTimer = utils.setTimer(updateMetrics, REFRESH_INTERVAL.metrics);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateMetrics, REFRESH_INTERVAL.metrics))
+    .fail(apiFailure);
 }
 
 $(".confirm-restartdns").on("click", () => {
