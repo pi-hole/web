@@ -13,6 +13,8 @@ const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute
 const apiUrl = document.body.dataset.apiurl;
 
 const refreshInterval = 5000;
+// ETag of the cluster settings shown on the page
+let clusterTag = null;
 let scanned = false;
 
 // The API's own message, plus its hint where it gives one
@@ -35,6 +37,10 @@ async function api(path, options = {}, action = null) {
       headers: { "X-CSRF-TOKEN": csrfToken, ...options.headers },
     });
     if (response.ok) {
+      if (path === "/config/cluster") {
+        clusterTag = response.headers.get("ETag");
+      }
+
       return await response.json();
     }
   } catch {
@@ -48,18 +54,26 @@ async function api(path, options = {}, action = null) {
   // An expired session goes back to the login page
   apiFailure(response);
   if (action !== null && response.status !== 401) {
-    utils.showAlert("error", "", action, errorText(await response.text()));
+    const text =
+      response.status === 412
+        ? "Settings were changed elsewhere. Please try again."
+        : errorText(await response.text());
+    utils.showAlert("error", "", action, text);
   }
 
   return null;
 }
 
 function patchConfig(body, action) {
+  // Some proxies remove the ETag, the settings are then saved unconditionally
   return api(
-    "/config",
+    clusterTag ? "/config/cluster" : "/config",
     {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(clusterTag && { "If-Match": clusterTag }),
+      },
       body: JSON.stringify({ config: body }),
     },
     action
