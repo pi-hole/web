@@ -22,7 +22,23 @@ $(() => {
   $(".save-button").on("click", () => {
     saveSettings();
   });
+
+  // Settings were saved right before this page was reloaded
+  if (sessionStorage.getItem("settings-saved") !== null) {
+    sessionStorage.removeItem("settings-saved");
+    showSavedToast();
+  }
 });
+
+function showSavedToast(oldToast = null) {
+  utils.showAlert(
+    "success",
+    "fa-solid fa-fw fa-floppy-disk",
+    "Successfully saved and applied settings",
+    "",
+    oldToast
+  );
+}
 
 // Globally available function to set config values
 // eslint-disable-next-line no-unused-vars
@@ -191,16 +207,16 @@ function saveSettings() {
     data: JSON.stringify({ config: settings }),
     contentType: "application/json; charset=utf-8",
   })
-    .done(() => {
+    .done(data => {
       utils.enableAll();
-      // Success
-      utils.showAlert(
-        "success",
-        "fa-solid fa-fw fa-floppy-disk",
-        "Successfully saved and applied settings",
-        "",
-        globalThis.toasts.settings
-      );
+      // No need to wait if FTL does not restart, show the toast after the reload
+      if (data.restart === false) {
+        sessionStorage.setItem("settings-saved", "true");
+        location.reload();
+        return;
+      }
+
+      showSavedToast(globalThis.toasts.settings);
       // Show loading overlay
       utils.loadingOverlay(true);
     })
