@@ -14,7 +14,6 @@ let timeLineChart;
 let clientsChart;
 let queryTypePieChart;
 let forwardDestinationPieChart;
-let privacyLevel = 0;
 
 // Register the ChartDeferred plugin to all charts:
 Chart.register(ChartDeferred);
@@ -23,24 +22,8 @@ Chart.defaults.set("plugins.deferred", {
   delay: 300,
 });
 
-// Set the privacy level
-function initPrivacyLevel() {
-  return $.ajax({
-    url: document.body.dataset.apiurl + "/info/ftl",
-  })
-    .done(data => {
-      privacyLevel = data.ftl.privacy_level;
-    })
-    .fail(data => {
-      apiFailure(data);
-      // Set privacy level to 0 by default if the request fails
-      privacyLevel = 0;
-    });
-}
-
 // Functions to update data in page
 
-let failures = 0;
 function updateQueriesOverTime() {
   $.getJSON(document.body.dataset.apiurl + "/history", data => {
     // Remove graph if there are no results (e.g. new
@@ -96,17 +79,11 @@ function updateQueriesOverTime() {
     timeLineChart.update();
   })
     .done(() => {
-      failures = 0;
       utils.setTimer(updateQueriesOverTime, REFRESH_INTERVAL.history);
     })
-    .fail(() => {
-      failures++;
-      if (failures < 5) {
-        // Try again ´only if this has not failed more than five times in a row
-        utils.setTimer(updateQueriesOverTime, 0.1 * REFRESH_INTERVAL.history);
-      }
-    })
     .fail(data => {
+      // Try again sooner than after a success
+      utils.setTimer(updateQueriesOverTime, 0.1 * REFRESH_INTERVAL.history);
       apiFailure(data);
     });
 }
@@ -145,7 +122,7 @@ function updateQueryTypesPie() {
     //https://www.chartjs.org/docs/latest/developers/updates.html#preventing-animations
     queryTypePieChart.update("none");
   })
-    .done(() => {
+    .always(() => {
       utils.setTimer(updateQueryTypesPie, REFRESH_INTERVAL.query_types);
     })
     .fail(data => {
@@ -211,17 +188,11 @@ function updateClientsOverTime() {
   })
     .done(() => {
       // Reload graph after 10 minutes
-      failures = 0;
       utils.setTimer(updateClientsOverTime, REFRESH_INTERVAL.clients);
     })
-    .fail(() => {
-      failures++;
-      if (failures < 5) {
-        // Try again only if this has not failed more than five times in a row
-        utils.setTimer(updateClientsOverTime, 0.1 * REFRESH_INTERVAL.clients);
-      }
-    })
     .fail(data => {
+      // Try again sooner than after a success
+      utils.setTimer(updateClientsOverTime, 0.1 * REFRESH_INTERVAL.clients);
       apiFailure(data);
     });
 }
@@ -275,7 +246,7 @@ function updateForwardDestinationsPie() {
     queryTypePieChart.update("none");
     forwardDestinationPieChart.update("none");
   })
-    .done(() => {
+    .always(() => {
       utils.setTimer(updateForwardDestinationsPie, REFRESH_INTERVAL.upstreams);
     })
     .fail(data => {
@@ -315,7 +286,7 @@ function updateTopClientsTable(blocked) {
     // a) remove table if there are no results (privacy mode enabled) or
     // b) add note if there are no results (e.g. new installation)
     if (jQuery.isEmptyObject(data.clients)) {
-      if (privacyLevel > 1) {
+      if (data.total_queries === -1) {
         table.remove();
       } else {
         clienttable.append('<tr><td colspan="3" class="text-center">- No data -</td></tr>');
@@ -392,7 +363,7 @@ function updateTopDomainsTable(blocked) {
     // a) remove table if there are no results (privacy mode enabled) or
     // b) add note if there are no results (e.g. new installation)
     if (jQuery.isEmptyObject(data.domains)) {
-      if (privacyLevel > 0) {
+      if (data.total_queries === -1) {
         table.remove();
       } else {
         domaintable.append('<tr><td colspan="3" class="text-center">- No data -</td></tr>');
@@ -837,11 +808,8 @@ $(() => {
     updateClientsOverTime();
   }
 
-  // Initialize privacy level before loading any data that depends on it
-  initPrivacyLevel().then(() => {
-    // After privacy level is initialized, load the top lists
-    updateTopLists();
-  });
+  // The top lists report a total of -1 when hidden by FTL's privacy level.
+  updateTopLists();
 
   $("#queryOverTimeChart").on("click", evt => {
     const activePoints = timeLineChart.getElementsAtEventForMode(
