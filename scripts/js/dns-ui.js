@@ -360,7 +360,7 @@ globalThis.dnsUi = function (queryActions, verify, help = {}) {
         ms(row.paired ? (row.result_ms - row.first_ms) / row.paired : undefined),
       "To answer": row => ms(row.paired ? row.result_ms / row.paired : undefined),
     });
-    area.append(hint("Time after the first reply goes to DNSSEC and retries."));
+    area.append(hint("Time after the first reply goes to DNSSEC and server switches."));
   }
 
   function validationOutcomes(rows) {

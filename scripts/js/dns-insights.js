@@ -124,7 +124,7 @@ globalThis.dnsInsights = (function () {
 
   function delayAdvice(row, parallel) {
     if (row.paired >= 10 && row.result_ms > 2 * row.first_ms && row.result_ms / row.paired > 100) {
-      return "Most of the wait came after the first reply. Check DNSSEC and retries first.";
+      return "Most of the wait came after the first reply. Check DNSSEC and server switches first.";
     }
 
     return parallel
