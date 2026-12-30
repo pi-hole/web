@@ -127,7 +127,7 @@ mg.include('scripts/lua/header_authenticated.lp','r')
             <div class="col-lg-6">
                 <div class="card query-breakdown" id="<?=chart[1]?>">
                     <div class="card-header d-flex flex-wrap align-items-center gap-2">
-                        <h3 class="card-title me-auto fw-semibold"><?=chart[2]?></h3>
+                        <h3 class="card-title me-auto"><?=chart[2]?></h3>
                         <small class="text-body-secondary text-end"></small>
                     </div>
                     <ul class="card-body list-unstyled mb-0" aria-label="<?=chart[2]?>"></ul>
