@@ -136,6 +136,7 @@ end
         <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables/dataTables.bootstrap5.min.css')?>">
         <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables-buttons/buttons.bootstrap5.min.css')?>">
         <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables-select/select.bootstrap5.min.css')?>">
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables-responsive/responsive.bootstrap5.min.css')?>">
     <? end ?>
     <? if scriptname == 'queries' then ?>
         <link rel="stylesheet" href="<?=pihole.fileversion('vendor/daterangepicker/daterangepicker.min.css')?>">
