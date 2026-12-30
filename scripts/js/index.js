@@ -634,11 +634,13 @@ $(() => {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: { duration: 0 },
       interaction: {
         mode: "nearest",
         axis: "x",
       },
       plugins: {
+        deferred: { delay: 0 },
         legend: {
           display: false,
         },
@@ -738,11 +740,13 @@ $(() => {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: { duration: 0 },
         interaction: {
           mode: "nearest",
           axis: "x",
         },
         plugins: {
+          deferred: { delay: 0 },
           legend: {
             display: false,
           },
