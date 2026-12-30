@@ -1903,7 +1903,8 @@ input[type="password"]::-webkit-caps-lock-indicator {
   background-color: #ddd;
 }
 
-.progress-bar {
+/* Dashboard bars keep their per-item colors */
+.progress-bar:not([class*="queries-"]) {
   background-color: var(--ph-main);
 }
 
