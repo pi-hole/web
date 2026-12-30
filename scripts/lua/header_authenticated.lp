@@ -9,21 +9,30 @@
 ]]--
 mg.include('header.lp','r')
 ?>
-    <script src="<?=pihole.fileversion('vendor/bootstrap-notify/bootstrap-notify.min.js')?>"></script>
+<? if use_select2 then ?>
     <script src="<?=pihole.fileversion('vendor/select2/select2.min.js')?>"></script>
+<? end ?>
+<? if use_datatables then ?>
     <script src="<?=pihole.fileversion('vendor/datatables/dataTables.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/datatables/dataTables.bootstrap5.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/datatables-select/dataTables.select.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/datatables-select/select.bootstrap5.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/datatables-buttons/dataTables.buttons.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/datatables-buttons/buttons.bootstrap5.min.js')?>"></script>
+<? end ?>
+<? if indexpage or scriptname == 'settings/system' then ?>
     <script src="<?=pihole.fileversion('vendor/chartjs/chart.umd.min.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/chartjs-plugin-deferred/chartjs-plugin-deferred.min.js')?>"></script>
+<? end ?>
     <script src="<?=pihole.fileversion('vendor/moment/moment.min.js')?>"></script>
+<? if indexpage then ?>
     <script src="<?=pihole.fileversion('vendor/chartjs-adapter-moment/chartjs-adapter-moment.js')?>"></script>
     <script src="<?=pihole.fileversion('vendor/hammer/hammer.min.js')?>"></script> <!-- Needed for chartjs-plugin-zoom -->
     <script src="<?=pihole.fileversion('vendor/chartjs-plugin-zoom/chartjs-plugin-zoom.min.js')?>"></script>
+<? end ?>
+<? if scriptname == 'interfaces' then ?>
     <script src="<?=pihole.fileversion('vendor/bstreeview/bstreeview.min.js')?>"></script>
+<? end ?>
     <script src="<?=pihole.fileversion('vendor/waitMe-js/modernized-waitme-min.js')?>"></script>
     <script src="<?=pihole.fileversion('scripts/js/logout.js')?>"></script>
 </head>
@@ -49,7 +58,7 @@ mg.include('header.lp','r')
                 <li class="nav-item">
                     <a class="nav-link sidebar-toggle-svg" data-lte-toggle="sidebar" href="#" role="button" aria-label="Toggle Navigation">
                         <i aria-hidden="true" class="fa fa-angle-double-left"></i>
-                        <span class="warning-count hidden" id="top-warning-count"></span>
+                        <span class="warning-count navbar-badge badge text-bg-warning d-none" id="top-warning-count"></span>
                     </a>
                 </li>
             </ul>

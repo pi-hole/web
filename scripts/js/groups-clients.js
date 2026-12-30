@@ -11,6 +11,7 @@
 "use strict";
 
 let table;
+globalThis.toasts ??= {};
 
 function reloadClientSuggestions() {
   $.ajax({
@@ -320,15 +321,15 @@ function initTable() {
   table.on("order.dt", () => {
     const order = table.order();
     if (order[0][0] !== 0 || order[0][1] !== "asc") {
-      $("#resetButton").removeClass("hidden");
+      $("#resetButton").removeClass("d-none");
     } else {
-      $("#resetButton").addClass("hidden");
+      $("#resetButton").addClass("d-none");
     }
   });
 
   $("#resetButton").on("click", () => {
     table.order([[0, "asc"]]).draw();
-    $("#resetButton").addClass("hidden");
+    $("#resetButton").addClass("d-none");
   });
 }
 
@@ -360,30 +361,38 @@ function addClient() {
   // - IPv4 address (with and without CIDR)
   // - IPv6 address (with and without CIDR)
   // - MAC address (in the form AA:BB:CC:DD:EE:FF)
-  // - host name (arbitrary form, we're only checking against some reserved characters)
+  // - host name, or an interface prefaced with a colon (like :eth0)
   for (const [index, ip] of ips.entries()) {
     if (utils.validateIPv4CIDR(ip) || utils.validateIPv6CIDR(ip) || utils.validateMAC(ip)) {
       // Convert input to upper case (important for MAC addresses)
       ips[index] = ip.toUpperCase();
-    } else if (!utils.validateHostname(ip)) {
+    } else if (!utils.validateClientPattern(ip)) {
       utils.showAlert(
         "warning",
         "",
         "Warning",
-        "Input is neither a valid IP or MAC address nor a valid host name!"
+        "Input is neither a valid IP or MAC address nor a valid host name or interface!",
+        null
       );
       return;
     }
   }
 
   utils.disableAll();
-  utils.showAlert("info", "", "Adding client(s)...", ipStr);
 
   if (ips.length === 0) {
     utils.enableAll();
-    utils.showAlert("warning", "", "Warning", "Please specify a client IP or MAC address");
+    utils.showAlert("warning", "", "Warning", "Please specify a client IP or MAC address", null);
     return;
   }
+
+  globalThis.toasts.AddGroupClients = utils.showAlert(
+    "info",
+    "",
+    "Adding client(s)...",
+    ipStr,
+    null
+  );
 
   $.ajax({
     url: document.body.dataset.apiurl + "/clients",
@@ -394,7 +403,7 @@ function addClient() {
     data: JSON.stringify({ client: ips, comment, groups: group }),
     success(data) {
       utils.enableAll();
-      utils.listsAlert("client", ips, data);
+      utils.listsAlert("client", ips, data, globalThis.toasts.AddGroupClients);
       reloadClientSuggestions();
       $("#new_comment").val("");
       table.ajax.reload(null, false);
@@ -406,7 +415,13 @@ function addClient() {
     error(data, exception) {
       apiFailure(data);
       utils.enableAll();
-      utils.showAlert("error", "", "Error while adding new client", data.responseText);
+      utils.showAlert(
+        "error",
+        "",
+        "Error while adding new client",
+        data.responseText,
+        globalThis.toasts.AddGroupClients
+      );
       console.log(exception); // eslint-disable-line no-console
     },
   });
@@ -441,7 +456,13 @@ function editClient() {
 
   utils.disableAll();
   const clientDecoded = utils.hexDecode(client);
-  utils.showAlert("info", "", "Editing client...", clientDecoded);
+  globalThis.toasts.EditGroupClient = utils.showAlert(
+    "info",
+    "",
+    "Editing client...",
+    clientDecoded,
+    null
+  );
   $.ajax({
     url: document.body.dataset.apiurl + "/clients/" + encodeURIComponent(clientDecoded),
     method: "put",
@@ -454,7 +475,7 @@ function editClient() {
     }),
     success(data) {
       utils.enableAll();
-      processGroupResult(data, "client", done, notDone);
+      processGroupResult(data, "client", done, notDone, globalThis.toasts.EditGroupClient);
       table.ajax.reload(null, false);
     },
     error(data, exception) {
@@ -464,7 +485,8 @@ function editClient() {
         "error",
         "",
         "Error while " + notDone + " client " + clientDecoded,
-        data.responseText
+        data.responseText,
+        globalThis.toasts.EditGroupClient
       );
       console.log(exception); // eslint-disable-line no-console
     },

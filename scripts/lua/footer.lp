@@ -30,9 +30,9 @@ end
                 <div class="modal-body">
                     <div class="input-group">
                         <input id="customTimeout" class="form-control" type="number" value="60">
-                        <input type="radio" class="btn-check" id="selSec" autocomplete="off">
+                        <input type="radio" class="btn-check" name="timeUnit" id="selSec" autocomplete="off">
                         <label class="btn btn-outline-secondary" for="selSec">Secs</label>
-                        <input type="radio" class="btn-check" id="selMin" autocomplete="off" checked>
+                        <input type="radio" class="btn-check" name="timeUnit" id="selMin" autocomplete="off" checked>
                         <label id="btnMins" class="btn btn-outline-secondary" for="selMin">Mins</label>
                     </div>
                 </div>

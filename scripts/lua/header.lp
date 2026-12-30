@@ -62,12 +62,18 @@ hostname = sanitize_hostname(hostname)
 -- Variable to check if user is already authenticated
 is_authenticated = mg.request_info.is_authenticated
 
-bs_theme = theme.dark and 'dark' or 'light'
+-- Keep these stylesheets and their scripts in header_authenticated.lp together
+use_select2 = in_array(scriptname, {'queries', 'groups/clients'})
+use_datatables = startsWith(scriptname, 'groups') or in_array(scriptname, {
+    'queries', 'network', 'messages', 'settings/api', 'settings/dhcp', 'settings/dns', 'settings/dnsrecords'
+})
+
+-- Theme selection
 if theme.name == 'default-auto' then
     bs_theme = 'auto'
-elseif theme.name == 'default-light' then
+elseif theme.name == 'default-light' or theme.name == 'high-contrast' then
     bs_theme = 'light'
-elseif theme.name == 'default-dark' or theme.name == 'lcars' then
+else
     bs_theme = 'dark'
 end
 ?>
@@ -123,15 +129,23 @@ end
     <? if startsWith(scriptname, 'groups') then ?>
         <link rel="stylesheet" href="<?=pihole.fileversion('vendor/tom-select/tom-select.bootstrap5.min.css')?>">
     <? end ?>
-    <link rel="stylesheet" href="<?=pihole.fileversion('vendor/bstreeview/bstreeview.min.css')?>">
-    <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables/dataTables.bootstrap5.min.css')?>">
-    <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables-buttons/buttons.bootstrap5.min.css')?>">
-    <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables-select/select.bootstrap5.min.css')?>">
-    <link rel="stylesheet" href="<?=pihole.fileversion('vendor/daterangepicker/daterangepicker.min.css')?>">
+    <? if scriptname == 'interfaces' then ?>
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/bstreeview/bstreeview.min.css')?>">
+    <? end ?>
+    <? if use_datatables then ?>
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables/dataTables.bootstrap5.min.css')?>">
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables-buttons/buttons.bootstrap5.min.css')?>">
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/datatables-select/select.bootstrap5.min.css')?>">
+    <? end ?>
+    <? if scriptname == 'queries' then ?>
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/daterangepicker/daterangepicker.min.css')?>">
+    <? end ?>
     <link rel="stylesheet" href="<?=pihole.fileversion('vendor/bootstrap5-toggle/bootstrap5-toggle.min.css')?>">
     <link rel="stylesheet" href="<?=pihole.fileversion('vendor/waitMe-js/waitMe.min.css')?>">
-    <link rel="stylesheet" href="<?=pihole.fileversion('vendor/select2/select2.min.css')?>">
-    <link rel="stylesheet" href="<?=pihole.fileversion('vendor/select2/select2-bootstrap-5-theme.min.css')?>">
+    <? if use_select2 then ?>
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/select2/select2.min.css')?>">
+        <link rel="stylesheet" href="<?=pihole.fileversion('vendor/select2/select2-bootstrap-5-theme.min.css')?>">
+    <? end ?>
 <? end ?>
 
     <!-- Theme styles (<?= theme.name ?>) -->

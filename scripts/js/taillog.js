@@ -16,7 +16,7 @@ let exportAbortController = null;
 // Maximum number of lines to display
 const maxlines = 5000;
 
-// Fade in new lines
+// Fade in new lines, but not the ones already there when opening the page
 const fadeIn = true;
 
 // Mark new lines with a red line above them
@@ -543,15 +543,11 @@ function getData() {
       document.getElementById("filename").textContent = data.file;
 
       // Check if we have a new PID -> FTL was restarted
-      if (lastPID !== data.pid) {
-        if (lastPID !== -1) {
-          outputElement.innerHTML +=
-            '<div><em class="text-danger">*** FTL restarted ***</em></div>';
-        }
-
-        // Remember PID
-        lastPID = data.pid;
-
+      const restarted = lastPID !== -1 && lastPID !== data.pid;
+      // Remember PID
+      lastPID = data.pid;
+      if (restarted) {
+        outputElement.innerHTML += '<div><em class="text-danger">*** FTL restarted ***</em></div>';
         // Reset nextID
         nextID = 0;
 
@@ -611,9 +607,7 @@ function getData() {
         const logEntry = document.createElement("div");
 
         const logEntryDate = moment(1000 * line.timestamp).format("YYYY-MM-DD HH:mm:ss.SSS");
-
-        logEntry.className = `log-entry${fadeIn ? " hidden-entry" : ""}`;
-
+        logEntry.className = `log-entry${fadeIn && nextID > 0 ? " hidden-entry" : ""}`;
         logEntry.innerHTML = `<span class="text-muted">${logEntryDate}</span> ${line.message}`;
 
         fragment.append(logEntry);

@@ -271,7 +271,6 @@ PageTitle = "System Settings"
 </div><!-- /.app-content -->
 
 <script src="<?=pihole.fileversion('vendor/bootstrap5-toggle/bootstrap5-toggle.jquery.min.js')?>"></script>
-<script src="<?=pihole.fileversion('vendor/jquery-confirm/jquery.confirm.min.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/charts.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/settings-system.js')?>"></script>
 <script src="<?=pihole.fileversion('scripts/js/settings.js')?>"></script>

@@ -177,8 +177,6 @@ function testCookies() {
   return ret;
 }
 
-let systemTimer;
-let versionTimer;
 function updateInfo() {
   updateSystemInfo();
   updateVersionInfo();
@@ -217,7 +215,6 @@ function updateQueryFrequency(intl, frequency) {
     .attr("title", title);
 }
 
-let ftlinfoTimer = null;
 function updateFtlInfo() {
   $.ajax({
     url: document.body.dataset.apiurl + "/info/ftl",
@@ -262,13 +259,9 @@ function updateFtlInfo() {
         "title",
         ftl.allow_destructive ? "" : "Destructive actions are disabled by a config setting"
       );
-
-      clearTimeout(ftlinfoTimer);
-      ftlinfoTimer = utils.setTimer(updateFtlInfo, REFRESH_INTERVAL.ftl);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateFtlInfo, REFRESH_INTERVAL.ftl))
+    .fail(apiFailure);
 }
 
 function updateSystemInfo() {
@@ -376,13 +369,9 @@ function updateSystemInfo() {
         moment.duration(1000 * system.uptime).humanize() + " (running since " + startdate + ")"
       );
       $("#sysinfo-system-overlay").hide();
-
-      clearTimeout(systemTimer);
-      systemTimer = utils.setTimer(updateSystemInfo, REFRESH_INTERVAL.system);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateSystemInfo, REFRESH_INTERVAL.system))
+    .fail(apiFailure);
 }
 
 function apiFailure(data) {
@@ -442,9 +431,11 @@ function versionCompare(v1, v2) {
 }
 
 function updateVersionInfo() {
-  $.ajax({
+  const request = $.ajax({
     url: document.body.dataset.apiurl + "/info/version",
-  }).done(data => {
+  });
+  request.always(() => utils.setTimer(updateVersionInfo, REFRESH_INTERVAL.version));
+  request.done(data => {
     const version = data.version;
     let updateAvailable = false;
     let dockerUpdate = false;
@@ -456,37 +447,37 @@ function updateVersionInfo() {
     const versions = [
       {
         name: "Docker Tag",
-        local: version.docker.local,
-        remote: version.docker.remote,
+        local: utils.escapeHtml(version.docker.local),
+        remote: utils.escapeHtml(version.docker.remote),
         branch: null,
         hash: null,
         url: "https://github.com/pi-hole/docker-pi-hole/releases",
       },
       {
         name: "Core",
-        local: version.core.local.version || "N/A",
-        remote: version.core.remote.version,
-        branch: version.core.local.branch,
-        hash: version.core.local.hash,
-        hash_remote: version.core.remote.hash,
+        local: utils.escapeHtml(version.core.local.version) || "N/A",
+        remote: utils.escapeHtml(version.core.remote.version),
+        branch: utils.escapeHtml(version.core.local.branch),
+        hash: utils.escapeHtml(version.core.local.hash),
+        hash_remote: utils.escapeHtml(version.core.remote.hash),
         url: "https://github.com/pi-hole/pi-hole/releases",
       },
       {
         name: "FTL",
-        local: version.ftl.local.version || "N/A",
-        remote: version.ftl.remote.version,
-        branch: version.ftl.local.branch,
-        hash: version.ftl.local.hash,
-        hash_remote: version.ftl.remote.hash,
+        local: utils.escapeHtml(version.ftl.local.version) || "N/A",
+        remote: utils.escapeHtml(version.ftl.remote.version),
+        branch: utils.escapeHtml(version.ftl.local.branch),
+        hash: utils.escapeHtml(version.ftl.local.hash),
+        hash_remote: utils.escapeHtml(version.ftl.remote.hash),
         url: "https://github.com/pi-hole/FTL/releases",
       },
       {
         name: "Web interface",
-        local: version.web.local.version || "N/A",
-        remote: version.web.remote.version,
-        branch: version.web.local.branch,
-        hash: version.web.local.hash,
-        hash_remote: version.web.remote.hash,
+        local: utils.escapeHtml(version.web.local.version) || "N/A",
+        remote: utils.escapeHtml(version.web.remote.version),
+        branch: utils.escapeHtml(version.web.local.branch),
+        hash: utils.escapeHtml(version.web.local.hash),
+        hash_remote: utils.escapeHtml(version.web.remote.hash),
         url: "https://github.com/pi-hole/web/releases",
       },
     ];
@@ -595,9 +586,6 @@ function updateVersionInfo() {
         )
         .addClass("w-100");
     }
-
-    clearTimeout(versionTimer);
-    versionTimer = utils.setTimer(updateVersionInfo, REFRESH_INTERVAL.version);
   });
 }
 
@@ -614,7 +602,7 @@ $(() => {
   }
 
   if (!testCookies() && $("#cookieInfo").length > 0) {
-    $("#cookieInfo").show();
+    $("#cookieInfo").removeClass("d-none");
   }
 
   if (!globalThis._isLoginPage) {

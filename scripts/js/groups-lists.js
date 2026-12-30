@@ -12,6 +12,7 @@
 
 let table;
 let GETDict = {};
+globalThis.toasts ??= {};
 
 $(() => {
   GETDict = utils.parseQueryString();
@@ -50,31 +51,31 @@ function format(data) {
       ? Math.trunc(data.invalid_domains).toLocaleString()
       : "N/A";
 
-  return `<table>
-      <tr class="dataTables-child">
-        <td>Type:&nbsp;&nbsp;</td><td>${setTypeIcon(data.type)}${data.type}list</td>
+  return `<table class="dataTables-child">
+      <tr>
+        <td>Type:</td><td>${setTypeIcon(data.type)}&nbsp;${data.type}list</td>
       </tr>
-      <tr class="dataTables-child">
-        <td>Health status:&nbsp;&nbsp;</td><td>${statusText}</td>
+      <tr>
+        <td>Health status:</td><td>${statusText}</td>
       </tr>
-      <tr class="dataTables-child">
-        <td>Added to Pi-hole:&nbsp;&nbsp;</td>
+      <tr>
+        <td>Added to Pi-hole:</td>
         <td>${utils.datetimeRelative(data.date_added)}&nbsp;(${dateAddedISO})</td>
       </tr>
-      <tr class="dataTables-child">
-        <td>Database entry last modified:&nbsp;&nbsp;</td>
+      <tr>
+        <td>Database entry last modified:</td>
         <td>${utils.datetimeRelative(data.date_modified)}&nbsp;(${dateModifiedISO})</td>
       </tr>
-      <tr class="dataTables-child">
-        <td>Content last updated on:&nbsp;&nbsp;</td><td>${dateUpdated}</td>
+      <tr>
+        <td>Content last updated on:</td><td>${dateUpdated}</td>
       </tr>
-      <tr class="dataTables-child">
-        <td>Number of entries:&nbsp;&nbsp;</td><td>${numberOfEntries}</td>
+      <tr>
+        <td>Number of entries:</td><td>${numberOfEntries}</td>
       </tr>
-      <tr class="dataTables-child">
-        <td>Number of non-domains:&nbsp;&nbsp;</td><td>${nonDomains}</td>
+      <tr>
+        <td>Number of non-domains:</td><td>${nonDomains}</td>
       </tr>
-      <tr class="dataTables-child">
+      <tr>
         <td>Database ID:</td><td>${data.id}</td>
       </tr>
     </table>`;
@@ -177,16 +178,23 @@ function initTable() {
       dataSrc: "lists",
       type: "GET",
     },
+    autoWidth: false,
     order: [[0, "asc"]],
     columns: [
       { data: "id", visible: false },
-      { data: null, visible: true, orderable: false, width: "2rem" },
-      { data: "status", searchable: false, class: "details-control" },
-      { data: "type", searchable: false, class: "details-control" },
+      { data: null, visible: true, orderable: false, width: "2.4rem" },
+      {
+        data: "status",
+        searchable: false,
+        class: "details-control",
+        width: "2.4rem",
+        type: "html",
+      },
+      { data: "type", searchable: false, class: "details-control", width: "2.4rem", type: "html" },
       { data: "address" },
       { data: "enabled", searchable: false },
       { data: "comment" },
-      { data: "groups", searchable: false },
+      { data: "groups", searchable: false, type: "html" },
       { data: null, width: "22px", orderable: false },
     ],
     columnDefs: [
@@ -423,15 +431,15 @@ function initTable() {
   table.on("order.dt", () => {
     const order = table.order();
     if (order[0][0] !== 0 || order[0][1] !== "asc") {
-      $("#resetButton").removeClass("hidden");
+      $("#resetButton").removeClass("d-none");
     } else {
-      $("#resetButton").addClass("hidden");
+      $("#resetButton").addClass("d-none");
     }
   });
 
   $("#resetButton").on("click", () => {
     table.order([[0, "asc"]]).draw();
-    $("#resetButton").addClass("hidden");
+    $("#resetButton").addClass("d-none");
   });
 
   // Add event listener for opening and closing details
@@ -486,14 +494,21 @@ function addList(event) {
   const addressestr = JSON.stringify(addresses);
 
   utils.disableAll();
-  utils.showAlert("info", "", "Adding subscribed " + type + "list(s)...", addressestr);
 
   if (addresses.length === 0) {
     // enable the ui elements again
     utils.enableAll();
-    utils.showAlert("warning", "", "Warning", "Please specify " + type + "list address");
+    utils.showAlert("warning", "", "Warning", "Please specify " + type + "list address", null);
     return;
   }
+
+  globalThis.toasts.AddGroupList = utils.showAlert(
+    "info",
+    "",
+    "Adding subscribed " + type + "list(s)...",
+    addressestr,
+    null
+  );
 
   $.ajax({
     url: document.body.dataset.apiurl + "/lists?type=" + encodeURIComponent(type),
@@ -504,7 +519,7 @@ function addList(event) {
     data: JSON.stringify({ address: addresses, comment, groups: group }),
     success(data) {
       utils.enableAll();
-      utils.listsAlert(type + "list", addresses, data);
+      utils.listsAlert(type + "list", addresses, data, globalThis.toasts.AddGroupList);
       $("#new_address").val("");
       $("#new_comment").val("");
       table.ajax.reload(null, false);
@@ -516,7 +531,13 @@ function addList(event) {
     error(data, exception) {
       apiFailure(data);
       utils.enableAll();
-      utils.showAlert("error", "", "Error while adding new " + type + "list", data.responseText);
+      utils.showAlert(
+        "error",
+        "",
+        "Error while adding new " + type + "list",
+        data.responseText,
+        globalThis.toasts.AddGroupList
+      );
       console.log(exception); // eslint-disable-line no-console
     },
   });
@@ -563,7 +584,13 @@ function editList() {
   }
 
   utils.disableAll();
-  utils.showAlert("info", "", "Editing address...", address);
+  globalThis.toasts.EditGroupList = utils.showAlert(
+    "info",
+    "",
+    "Editing address...",
+    address,
+    null
+  );
   $.ajax({
     url: document.body.dataset.apiurl + "/lists/" + encodeURIComponent(address) + "?type=" + type,
     method: "put",
@@ -578,7 +605,7 @@ function editList() {
     }),
     success(data) {
       utils.enableAll();
-      processGroupResult(data, type + "list", done, notDone);
+      processGroupResult(data, type + "list", done, notDone, globalThis.toasts.EditGroupList);
       table.ajax.reload(null, false);
     },
     error(data, exception) {
@@ -588,7 +615,8 @@ function editList() {
         "error",
         "",
         "Error while " + notDone + type + "list " + address,
-        data.responseText
+        data.responseText,
+        globalThis.toasts.EditGroupList
       );
       console.log(exception); // eslint-disable-line no-console
     },

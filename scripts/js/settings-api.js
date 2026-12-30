@@ -339,7 +339,7 @@ $("#modal-apppw").on("shown.bs.modal", () => {
     .done(data => {
       apppwhash = data.app.hash;
       $("#password_code").text(data.app.password);
-      $("#password_display").removeClass("hidden");
+      $("#password_display").removeClass("d-none");
       $("#password-spinner").hide();
     })
     .fail(data => {
@@ -354,19 +354,14 @@ $("#apppw_submit").on("click", () => {
   }
 
   // Else: Show confirm dialog
-  $.confirm({
+  utils.confirmDialog({
     text: "Are you sure you want to replace your previous app password? You will need to re-login to continue using the web interface.",
     title: "Confirmation required",
-    confirm: setAppPassword,
-    cancel() {
-      // nothing to do
-    },
+    onConfirm: setAppPassword,
     confirmButton: "Yes, replace password",
     cancelButton: "No, go back",
-    post: true,
     confirmButtonClass: "btn-danger",
     cancelButtonClass: "btn-success",
-    dialogClass: "modal-dialog",
   });
 });
 
@@ -420,8 +415,8 @@ $("#totp_code").on("paste", event => {
 $("#totp_code").on("keyup", function () {
   const code = $(this).val() === "" ? NaN : Math.trunc($(this).val());
   if (Number.isFinite(code) && TOTPdata.codes.includes(code)) {
-    $("#totp_div").removeClass("has-error");
-    $("#totp_div").addClass("has-success");
+    $("#totp_code").removeClass("border-danger");
+    $("#totp_code").addClass("border-success");
     $("#totp_code").prop("disabled", true);
     $("#totp_submit").prop("disabled", false);
     $("#totp_submit").removeClass("btn-secondary");
@@ -439,8 +434,8 @@ function setTOTPSecret(secret) {
     contentType: "application/json; charset=utf-8",
   })
     .done(() => {
-      $("#button-enable-totp").addClass("hidden");
-      $("#button-disable-totp").removeClass("hidden");
+      $("#button-enable-totp").addClass("d-none");
+      $("#button-disable-totp").removeClass("d-none");
       $("#totp_code").val("");
       $("#modal-totp").modal("hide");
       const verb = secret.length > 0 ? "enabled" : "disabled";
@@ -461,22 +456,19 @@ $("#totp_submit").on("click", () => {
   setTOTPSecret(TOTPdata.secret);
 });
 
-$("#button-disable-totp").confirm({
-  text: "Are you sure you want to disable 2FA authentication on your Pi-hole?",
-  title: "Confirmation required",
-  confirm() {
-    // Disable TOTP
-    setTOTPSecret("");
-  },
-  cancel() {
-    // nothing to do
-  },
-  confirmButton: "Yes, disable 2FA",
-  cancelButton: "No, keep 2FA enabled",
-  post: true,
-  confirmButtonClass: "btn-danger",
-  cancelButtonClass: "btn-success",
-  dialogClass: "modal-dialog",
+$("#button-disable-totp").on("click", () => {
+  utils.confirmDialog({
+    text: "Are you sure you want to disable 2FA authentication on your Pi-hole?",
+    title: "Confirmation required",
+    onConfirm() {
+      // Disable TOTP
+      setTOTPSecret("");
+    },
+    confirmButton: "Yes, disable 2FA",
+    cancelButton: "No, keep 2FA enabled",
+    confirmButtonClass: "btn-danger",
+    cancelButtonClass: "btn-success",
+  });
 });
 
 $(() => {
@@ -486,9 +478,9 @@ $(() => {
     url: document.body.dataset.apiurl + "/auth",
   }).done(data => {
     if (data.session.totp === false) {
-      $("#button-enable-totp").removeClass("hidden");
+      $("#button-enable-totp").removeClass("d-none");
     } else {
-      $("#button-disable-totp").removeClass("hidden");
+      $("#button-disable-totp").removeClass("d-none");
     }
   });
 });
