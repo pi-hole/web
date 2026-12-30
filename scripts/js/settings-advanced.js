@@ -91,11 +91,14 @@ function valueDetails(key, value) {
     case "IPv6 address":
     case "password (write-only string)":
     case "string": {
-      const inputType = value.flags.write_only ? "password" : "text";
+      // new-password keeps password managers from filling in write-only secrets
+      const inputAttributes = value.flags.write_only
+        ? 'type="password" autocomplete="new-password"'
+        : 'type="text"';
       content +=
         '<label class="col-sm-2 control-label">Value <small>(string)</small></label>' +
         '<div class="col-sm-10">' +
-        `<input type="${inputType}" class="form-control" value="` +
+        `<input ${inputAttributes} class="form-control" value="` +
         utils.escapeHtml(value.value) +
         '" data-key="' +
         utils.escapeHtml(key) +
