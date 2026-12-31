@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, moment:false */
+/* global utils:false, moment:false, renderBlockingTimers:false */
 
 "use strict";
 
@@ -36,20 +36,50 @@ function secondsTimeSpanToHMS(seconds) {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-let countDownTimer;
+let countdown;
+let changingBlocking = false;
 
-function piholeChanged(blocking, timer = null) {
+function showBlocking(data) {
+  const { blocking, timer, overrides, allowances } = data;
+  updateBlockingStatus(blocking);
+  const now = performance.now();
+  const deadlines = renderBlockingTimers(data);
+
+  // One clock drives the dialog and sidebar. Only FTL knows what takes effect
+  // on expiry, so refresh at the first deadline instead of guessing the state.
+  clearTimeout(countdown);
+  function tick() {
+    const elapsed = (performance.now() - now) / 1000;
+    const seconds = Math.ceil(timer - elapsed);
+    const time = seconds > 0 ? secondsTimeSpanToHMS(seconds) : "";
+    $("#enableCountdown").text(time && blocking === "disabled" ? ` (${time})` : "");
+    // "Disable Blocking" already carries the arrow of its submenu, so its
+    // countdown goes on a line of its own rather than behind the label
+    $("#disableCountdown").text(time && blocking === "enabled" ? time + " remaining" : "");
+    for (const { remaining, duration } of deadlines) {
+      const left = Math.max(0, Math.ceil(duration - elapsed));
+      remaining.text("for another " + secondsTimeSpanToHMS(left));
+    }
+
+    if (seconds > 0 || deadlines.some(entry => entry.duration > elapsed)) {
+      countdown = setTimeout(tick, 1000);
+    }
+  }
+
+  tick();
+  const delays = [timer, ...[...overrides, ...allowances].map(rule => rule.timer)].filter(
+    value => value > 0
+  );
+  utils.setTimer(
+    checkBlocking,
+    Math.min(REFRESH_INTERVAL.blocking, ...delays.map(delay => delay * 1000))
+  );
+}
+
+function updateBlockingStatus(blocking) {
   const status = $("#status");
   const ena = $("#pihole-enable");
   const dis = $("#pihole-disable");
-
-  // Every status update replaces the countdown of the previous one
-  clearTimeout(countDownTimer);
-  if (timer === null) {
-    $("#enableCountdown, #disableCountdown").text("");
-  } else {
-    countDownTimer = setTimeout(countDown, 0, blocking, Date.now() + timer * 1000);
-  }
 
   switch (blocking) {
     case "enabled": {
@@ -87,77 +117,64 @@ function piholeChanged(blocking, timer = null) {
   }
 }
 
-// A timed "disable" counts down on "Enable Blocking", a timed "enable" (as set
-// by `pihole enable <time>`) on "Disable Blocking"
-function countDown(blocking, target) {
-  const seconds = Math.ceil((target - Date.now()) / 1000);
-  const running = seconds > 0;
-  const time = secondsTimeSpanToHMS(seconds);
-
-  $("#enableCountdown").text(running && blocking === "disabled" ? ` (${time})` : "");
-  // "Disable Blocking" already carries the arrow of its submenu, so its
-  // countdown goes on a line of its own rather than behind the label
-  $("#disableCountdown").text(running && blocking === "enabled" ? `${time} remaining` : "");
-
-  if (running) {
-    countDownTimer = setTimeout(countDown, 1000, blocking, target);
-  } else {
-    // Another client may have changed the timer, so ask FTL for the new state
-    utils.setTimer(checkBlocking, 200);
-  }
-}
-
+let blockingRequest;
 function checkBlocking() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/dns/blocking",
-    method: "GET",
-  })
-    .done(data => {
-      piholeChanged(data.blocking, data.timer);
-      utils.setTimer(checkBlocking, REFRESH_INTERVAL.blocking);
-    })
-    .fail(data => {
-      apiFailure(data);
-      utils.setTimer(checkBlocking, 3 * REFRESH_INTERVAL.blocking);
-    });
-}
-
-function piholeChange(action, duration) {
-  let btnStatus = null;
-
-  switch (action) {
-    case "enable":
-      btnStatus = $("#flip-status-enable");
-      break;
-    case "disable":
-      btnStatus = $("#flip-status-disable");
-      break;
-    default: // Do nothing
-      break;
+  if (changingBlocking || blockingRequest) {
+    return;
   }
 
-  btnStatus.html("<i class='fa fa-spinner fa-spin'> </i>");
-  $.ajax({
-    url: document.body.dataset.apiurl + "/dns/blocking",
-    method: "POST",
-    dataType: "json",
-    processData: false,
-    contentType: "application/json; charset=utf-8",
-    data: JSON.stringify({
-      blocking: action === "enable",
-      timer: Math.trunc(Number(duration)) > 0 ? Math.trunc(Number(duration)) : null,
-    }),
-  })
-    .done(data => {
-      if (data.blocking !== action + "d") {
+  blockingRequest = $.get(document.body.dataset.apiurl + "/dns/blocking")
+    .done(showBlocking)
+    .fail((data, status) => {
+      if (status === "abort") {
         return;
       }
 
-      btnStatus.html("");
-      piholeChanged(data.blocking, data.timer);
+      apiFailure(data);
+      $("#blocking-list").html(
+        '<li class="list-group-item text-danger">Could not refresh the timers.</li>'
+      );
+      utils.setTimer(checkBlocking, 3 * REFRESH_INTERVAL.blocking);
+    })
+    .always(() => {
+      blockingRequest = null;
+    });
+}
+
+function changeBlocking(request, done) {
+  if (changingBlocking) {
+    return;
+  }
+
+  // A poll started before the change must never undo a newer response.
+  blockingRequest?.abort();
+  changingBlocking = true;
+  $("#blocking-error").empty();
+  $("#customDisableModal button:not([data-bs-dismiss])").prop("disabled", true);
+  $.ajax({
+    url: document.body.dataset.apiurl + "/dns/blocking",
+    method: "POST",
+    contentType: "application/json; charset=utf-8",
+    data: JSON.stringify(request),
+  })
+    .done(data => {
+      showBlocking(data);
+      done?.();
     })
     .fail(data => {
       apiFailure(data);
+      const message = data.responseJSON?.error?.message ?? "Could not change blocking.";
+      if ($("#customDisableModal").hasClass("show")) {
+        $("#blocking-error").text(message);
+      } else {
+        utils.showAlert("error", "", "Blocking", message);
+      }
+
+      utils.setTimer(checkBlocking, 1000);
+    })
+    .always(() => {
+      changingBlocking = false;
+      $("#customDisableModal button").prop("disabled", false);
     });
 }
 
@@ -605,32 +622,14 @@ $(() => {
   }
 });
 
-// Handle Enable/Disable
-$("#pihole-enable").on("click", e => {
-  e.preventDefault();
-  piholeChange("enable", "");
-});
-$("#pihole-disable-indefinitely").on("click", e => {
-  e.preventDefault();
-  piholeChange("disable", "0");
-});
-$("#pihole-disable-10s").on("click", e => {
-  e.preventDefault();
-  piholeChange("disable", "10");
-});
-$("#pihole-disable-30s").on("click", e => {
-  e.preventDefault();
-  piholeChange("disable", "30");
-});
-$("#pihole-disable-5m").on("click", e => {
-  e.preventDefault();
-  piholeChange("disable", "300");
-});
-$("#pihole-disable-custom").on("click", event => {
+// The existing sidebar shortcuts always apply to everyone.
+$("#pihole-enable").on("click", event => {
   event.preventDefault();
-  let custValue = $("#customTimeout").val();
-  custValue = $("#selMin").is(":checked") ? custValue * 60 : custValue;
-  piholeChange("disable", custValue);
+  changeBlocking({ blocking: true });
+});
+$("#pihole-disable .nav-treeview a[data-seconds]").on("click", event => {
+  event.preventDefault();
+  changeBlocking({ blocking: false, timer: Number(event.currentTarget.dataset.seconds) || null });
 });
 
 function initSettingsLevel() {
