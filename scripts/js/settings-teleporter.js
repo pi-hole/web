@@ -49,14 +49,12 @@ function importZIP() {
       $("#import-spinner").hide();
       $("#modal-import-success").hide();
       $("#modal-import-error").hide();
-      $("#modal-import-info").hide();
+      $("#modal-import-gravity").hide();
 
       if ("error" in data) {
         $("#modal-import-error").show();
         $("#modal-import-error-title").text("Error: " + data.error.message);
-        if (data.error.hint !== null) {
-          $("#modal-import-error-message").text(data.error.hint);
-        }
+        $("#modal-import-error-message").text(data.error.hint ?? "");
       } else if ("files" in data) {
         $("#modal-import-success").show();
         $("#modal-import-success-title").text("Import successful");

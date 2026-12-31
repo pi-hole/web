@@ -138,7 +138,7 @@ function members(cluster) {
   return list;
 }
 
-function roleBadges(entry) {
+function roleBadges(entry, list) {
   const badges = [];
   if (entry.self) {
     badges.push(badge("primary", "this Pi-hole"));
@@ -158,6 +158,12 @@ function roleBadges(entry) {
     badges.push(badge("warning", "cannot serve DHCP"));
   } else if (entry.reachable && entry.dhcp.failover && !entry.dhcp.capable) {
     badges.push(badge("secondary", "not ready for DHCP", "Can take DHCP over again shortly"));
+  } else if (
+    entry.reachable &&
+    !entry.dhcp.failover &&
+    list.some(other => other.reachable && other.dhcp.failover)
+  ) {
+    badges.push(badge("secondary", "DHCP failover off"));
   }
 
   // Answers every poll but never sends this node anything
@@ -213,10 +219,15 @@ function differences(entry, ours) {
   // Credentials only travel, and are only compared, between nodes accepting them
   const bothAccept = mine.config.accepts_credentials && theirs.config.accepts_credentials;
   const bothKnown = Boolean(mine.config.credentials && theirs.config.credentials);
+  const passwords =
+    bothAccept && bothKnown && theirs.config.credentials !== mine.config.credentials;
+  // Every node salts a password from the environment itself, so equal ones do not match
+  const pinned = Boolean(mine.config.pinned_credentials || theirs.config.pinned_credentials);
   return {
     settings: theirs.config.hash !== mine.config.hash,
     lists: theirs.gravity.hash !== mine.gravity.hash,
-    passwords: bothAccept && bothKnown && theirs.config.credentials !== mine.config.credentials,
+    passwords: passwords && !pinned,
+    passwordsPinned: passwords && pinned,
   };
 }
 
@@ -274,10 +285,9 @@ function syncBadges(entry, ours) {
   }
 
   if (differ.passwords) {
-    const pinned = ours.sync.config.pinned_credentials || config.pinned_credentials;
-    badges.push(
-      badge("warning", "passwords differ", pinned ? "Fixed by an environment variable" : "")
-    );
+    badges.push(badge("warning", "passwords differ"));
+  } else if (differ.passwordsPinned) {
+    badges.push(badge("secondary", "passwords not synced", "Fixed by an environment variable"));
   }
 
   return badges.length > 0 ? badges.join(" ") : badge("success", "in sync");
@@ -342,7 +352,7 @@ function renderTopology(list) {
   const r = 30;
 
   // This node first, so the picture keeps its shape while members come and go
-  const ordered = list.toSorted((a, b) => (a.self ? -1 : b.self ? 1 : 0));
+  const ordered = [...list.filter(entry => entry.self), ...list.filter(entry => !entry.self)];
   const step = (2 * Math.PI) / ordered.length;
   const start = ordered.length === 2 ? Math.PI : -Math.PI / 2;
   const points = ordered.map((entry, index) => {
@@ -477,7 +487,7 @@ function detailRows(entry) {
     rows.push(["Version", `${utils.escapeHtml(entry.version)}${branch}`]);
   }
 
-  if (entry.clock) {
+  if (entry.clock && entry.reachable) {
     const offset = `${entry.clock.offset >= 0 ? "+" : ""}${entry.clock.offset.toFixed(2)} s`;
     rows.push([
       "Clock",
@@ -528,7 +538,7 @@ function renderDetails(list, cluster) {
         </div>
         <button type="button" class="btn-close ms-auto" aria-label="Close"></button>
       </div>
-      <div class="mt-2">${roleBadges(entry)} ${sync}</div>
+      <div class="mt-2">${roleBadges(entry, list)} ${sync}</div>
       <div class="small text-body-secondary mt-1">${statusLine(entry, cluster.node.vip.address)}</div>
       <dl class="row small mb-0 mt-3">${detailRows(entry)}</dl>`;
   box.querySelector(".btn-close").addEventListener("click", () => selectNode(null));
@@ -582,6 +592,15 @@ function vipWarning(settings, list, cluster) {
   return cluster.running && !placed ? "Not held by any Pi-hole" : "";
 }
 
+// The switch only applies to this node, so it needs a second one to take over
+function failoverWarning(settings, list) {
+  const others = list.filter(entry => !entry.self);
+  const alone = others.every(entry => entry.reachable && !entry.dhcp.failover);
+  return settings.dhcp.failover && others.length > 0 && alone
+    ? "Also needed on another Pi-hole"
+    : "";
+}
+
 function renderControls(settings, list, cluster) {
   // An edit that is not saved yet survives the poll
   const toggle = document.querySelector("#toggle-failover");
@@ -599,9 +618,21 @@ function renderControls(settings, list, cluster) {
 
   field.dataset.saved = settings.vip.address;
 
-  const warning = vipWarning(settings, list, cluster);
-  const note = document.querySelector("#vip-note");
-  note.textContent = warning || "Moves to another Pi-hole when one fails";
+  renderNote(
+    "#failover-note",
+    failoverWarning(settings, list),
+    "Another Pi-hole takes over DHCP when one fails"
+  );
+  renderNote(
+    "#vip-note",
+    vipWarning(settings, list, cluster),
+    "Moves to another Pi-hole when one fails"
+  );
+}
+
+function renderNote(selector, warning, hint) {
+  const note = document.querySelector(selector);
+  note.textContent = warning || hint;
   note.classList.toggle("text-warning", warning !== "");
 }
 
@@ -651,12 +682,13 @@ function freeAddress(subnet, taken, dhcp) {
 
   const size = 2 ** (32 - bits);
   const network = Math.floor(toNumber(subnet.address) / size) * size;
-  const first = dhcp.active ? toNumber(dhcp.start) : 0;
-  const last = dhcp.active ? toNumber(dhcp.end) : 0;
+  // Also while DHCP is off here, another member may serve the same range
+  const first = toNumber(dhcp.start);
+  const last = toNumber(dhcp.end);
 
   for (let value = network + size - 2; value > network; value--) {
     const address = toAddress(value);
-    if (taken.has(address) || (dhcp.active && value >= first && value <= last)) {
+    if (taken.has(address) || (value >= first && value <= last)) {
       continue;
     }
 
@@ -690,6 +722,29 @@ async function suggestAddress() {
   field.value = address;
   field.focus();
   utils.showAlert("info", "", "Suggested address", "Make sure it is really free, then save it");
+}
+
+async function lockControls() {
+  const answer = await api("/config/cluster?detailed=true");
+  if (!answer) {
+    return;
+  }
+
+  const { enabled, dhcp, vip } = answer.config.cluster;
+  for (const [selector, setting] of [
+    ["#toggle-failover", dhcp.failover],
+    ["#vip-address", vip.address],
+    ["#vip-suggest", vip.address],
+    ["#leave-go", enabled],
+  ]) {
+    if (!setting.flags.env_var) {
+      continue;
+    }
+
+    const control = document.querySelector(selector);
+    control.disabled = true;
+    control.title = "Set by an environment variable";
+  }
 }
 
 function setupControls() {
@@ -752,7 +807,10 @@ function renderFound(nodes) {
     return;
   }
 
-  box.innerHTML = nodes
+  // A Pi-hole answers over IPv4 and IPv6. Its link-local address is only
+  // offered when there is no other, as IPv4 clients cannot use it.
+  const routable = nodes.filter(node => !node.address.startsWith("fe80:"));
+  box.innerHTML = (routable.length > 0 ? routable : nodes)
     .map(node => {
       const joinable = typeof node.url === "string";
       return `<button type="button" class="list-group-item list-group-item-action${
@@ -798,12 +856,19 @@ function setupScan() {
   });
 }
 
+// Without the path of the web interface, e.g., when pasted from the address bar
+const baseUrl = value =>
+  value
+    .trim()
+    .replace(/(?<host>[^/])\/admin(?:\/.*)?$/u, "$<host>")
+    .replace(/\/$/u, "");
+
 function setupCreate() {
   const create = document.querySelector("#create-go");
   const createSelf = document.querySelector("#create-self");
 
-  // pi.hole is answered by every Pi-hole, so it names none in particular
-  if (!/^pi\.hole$/iu.test(location.hostname)) {
+  // pi.hole and localhost lead every Pi-hole to itself
+  if (!/^(?:pi\.hole|localhost|127\..*|\[::1\])$/iu.test(location.hostname)) {
     createSelf.value = location.origin;
   }
 
@@ -815,7 +880,7 @@ function setupCreate() {
   }
 
   create.addEventListener("click", () => {
-    const url = createSelf.value.trim();
+    const url = baseUrl(createSelf.value);
     if (url === "") {
       utils.showAlert(
         "warning",
@@ -866,7 +931,7 @@ function join(body) {
 
 function joinRequest() {
   const body = {
-    url: document.querySelector("#join-url").value.trim(),
+    url: baseUrl(document.querySelector("#join-url").value),
     password: document.querySelector("#join-password").value,
   };
 
@@ -937,6 +1002,9 @@ function setupJoin() {
 
 function leave() {
   const go = document.querySelector("#leave-go");
+  // One member told is enough, it passes the change on to the others
+  const others = lastRender?.[0].filter(entry => !entry.self) ?? [];
+  const alone = others.length > 0 && others.every(entry => !entry.reachable);
   go.disabled = true;
   api("/cluster/leave", { method: "POST" }, "Error while leaving the cluster")
     .then(answer => {
@@ -944,10 +1012,10 @@ function leave() {
         return;
       }
 
-      if (answer.restarting) {
+      if (answer.restarting && !alone) {
         utils.showAlert("info", "", "Leaving the cluster", "Pi-hole is restarting");
-      } else if (answer.peers_told === false) {
-        // Clustering never started here, so nobody was told
+      } else if (alone || answer.peers_told === false) {
+        // No member was reachable, or clustering never started here
         utils.showAlert(
           "warning",
           "",
@@ -981,7 +1049,7 @@ async function refresh() {
   // Finish both reads before scheduling another poll. A late reply must not
   // replace a newer snapshot, and a stalled read must not stop updates.
   const next = performance.now() + refreshInterval;
-  const options = { signal: AbortSignal.timeout(2 * refreshInterval) };
+  const options = { signal: AbortSignal.timeout?.(2 * refreshInterval) };
   const [status, config] = await Promise.all([
     api("/cluster/status", options),
     api("/config/cluster", options),
@@ -1034,6 +1102,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupJoin();
   setupLeave();
   setupControls();
+  lockControls();
   setupTopology();
   refresh();
 });

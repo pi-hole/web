@@ -592,7 +592,7 @@ function updateVersionInfo() {
     if (dockerUpdate) {
       $("#update-hint")
         .html(
-          'To install updates, <a href="https://github.com/pi-hole/docker-pi-hole#upgrading-persistence-and-customizations" rel="noopener noreferrer" target="_blank">replace this old container with a fresh upgraded image</a>.'
+          'To install updates, <a href="https://docs.pi-hole.net/docker/upgrading/" rel="noopener noreferrer" target="_blank">replace this old container with a fresh upgraded image</a>.'
         )
         .addClass("w-100");
     } else if (updateAvailable) {
@@ -748,5 +748,9 @@ if ($.fn.dataTable) {
   $.fn.dataTable.ext.errMode = function (settings, helpPage, message) {
     // eslint-disable-next-line no-console
     console.log("DataTables warning: " + message);
+    // 1: invalid JSON, 7: failed request
+    if (helpPage === 1 || helpPage === 7) {
+      utils.showAlert("error", "", "Could not load the data", "");
+    }
   };
 }

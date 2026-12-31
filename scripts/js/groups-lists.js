@@ -120,10 +120,9 @@ function setStatusText(data, showdetails = false) {
   if (data.status !== null) {
     switch (Math.trunc(data.status)) {
       case 0:
-        statusText =
-          data.enabled === 0
-            ? "List is disabled and not checked"
-            : "List was not downloaded so far";
+        statusText = data.enabled
+          ? "List was not downloaded so far"
+          : "List is disabled and not checked";
         break;
       case 1:
         statusText = "List download was successful";
@@ -303,6 +302,11 @@ function initTable() {
                 editList.call(selectEl);
               });
           }
+
+          // Removing a group with its x leaves the dropdown closed
+          if (!ts.isOpen) {
+            ts.focus();
+          }
         },
         onDropdownClose() {
           // Restore values if the dropdown is closed without clicking the Apply button
@@ -310,8 +314,12 @@ function initTable() {
             return;
           }
 
-          ts.setValue(data.groups);
-          $(applyBtn).removeClass("btn-success").prop("disabled", true).off("click");
+          ts.setValue(data.groups, true);
+          // Not marked as busy any more, so enableAll() keeps it disabled
+          $(applyBtn)
+            .removeClass("btn-success disabled-while-busy")
+            .prop("disabled", true)
+            .off("click");
         },
       });
       $(ts.dropdown)

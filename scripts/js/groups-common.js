@@ -58,6 +58,7 @@ function getGroups() {
     },
     error(data) {
       apiFailure(data);
+      utils.showAlert("error", "", "Could not load the groups", data.responseText);
     },
   });
 }

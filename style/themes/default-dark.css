@@ -30,7 +30,7 @@
   --text-light-green: #63c832;
   --text-green: #00aa60;
   --text-yellow: #b1720c;
-  --text-red: #d02c19;
+  --text-red: #e4403c;
   --text-blue: #08c;
   --text-purple: #c6f;
   --text-cyan: #0df;
@@ -273,7 +273,7 @@ code {
 }
 
 td.highlight {
-  background-color: rgba(255, 204, 0, 0.333);
+  --bs-table-bg: rgba(255, 204, 0, 0.333);
 }
 
 .btn-secondary {

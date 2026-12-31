@@ -132,12 +132,14 @@ function getData() {
       // Set placeholder text if log file is empty and we have no new lines
       if (data.log.length === 0) {
         if (nextID === 0) {
-          outputElement.innerHTML = "<div><em>*** Log file is empty ***</em></div>";
+          outputElement.innerHTML = '<div id="log-empty"><em>*** Log file is empty ***</em></div>';
         }
 
         utils.setTimer(getData, REFRESH_INTERVAL.logs);
         return;
       }
+
+      document.getElementById("log-empty")?.remove();
 
       // Create a document fragment to batch the DOM updates
       const fragment = document.createDocumentFragment();

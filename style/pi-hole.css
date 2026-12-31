@@ -398,6 +398,10 @@ footer a {
   margin-top: 10px;
 }
 
+.form-check-input {
+  border-color: var(--bs-secondary);
+}
+
 .form-check-input:checked {
   background-color: var(--bs-blue);
   border-color: var(--bs-blue);
@@ -590,7 +594,7 @@ footer a {
 .btn-outline-warning,
 .btn-outline-danger {
   --button-bg: var(--bs-gray-600);
-  --button-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
+  --button-hover-bg: var(--button-bg);
 
   --bs-btn-bg: var(--button-bg);
   --bs-btn-border-color: var(--button-bg);
@@ -604,6 +608,18 @@ footer a {
   --bs-btn-disabled-color: #fff;
   --bs-btn-disabled-bg: var(--button-bg);
   --bs-btn-disabled-border-color: var(--button-bg);
+}
+
+/* Darker background on hover, where relative colors are supported */
+@supports (color: oklch(from red l c h)) {
+  .btn-primary,
+  .btn-success,
+  .btn-info,
+  .btn-warning,
+  .btn-danger,
+  [class*="btn-outline-"] {
+    --button-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
+  }
 }
 
 .btn-secondary {
@@ -655,7 +671,7 @@ footer a {
 .btn-outline-warning,
 .btn-outline-danger {
   --bs-btn-color: var(--button-bg);
-  --bs-btn-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
+  --bs-btn-hover-bg: var(--button-hover-bg);
   --bs-btn-bg: transparent;
 }
 
@@ -680,7 +696,7 @@ footer a {
 .high-contrast-dark .btn-outline-info,
 .lcars [class*="btn-outline-"] {
   --bs-btn-color: var(--button-bg);
-  --bs-btn-hover-bg: oklch(from var(--button-bg) calc(l - 0.08) c h);
+  --bs-btn-hover-bg: var(--button-hover-bg);
   --bs-btn-hover-color: #000;
 }
 
@@ -1148,16 +1164,22 @@ footer a {
   }
 }
 
+/* Long addresses and regular expressions in tables */
+.breakall {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 /* Allow and Deny buttons */
 .btn-whitelist {
   --bs-btn-bg: var(--bs-body-bg);
-  --bs-btn-color: var(--bs-success);
+  --bs-btn-color: var(--text-green);
   --bs-btn-hover-bg: var(--bs-success);
   --bs-btn-hover-color: #fff;
 }
 .btn-blacklist {
   --bs-btn-bg: var(--bs-body-bg);
-  --bs-btn-color: var(--bs-danger);
+  --bs-btn-color: var(--text-red);
   --bs-btn-hover-bg: var(--bs-danger);
   --bs-btn-hover-color: #fff;
 }
@@ -1287,7 +1309,7 @@ table.dataTable .allowed-row td {
   font-size: 13px;
   border: 1px solid var(--bs-border-color);
   border-radius: 4px;
-  padding: 2px 6px;
+  padding: 2px;
   background: var(--bs-body-bg);
   color: var(--bs-body-color);
 }
@@ -1410,7 +1432,11 @@ td.dnssec i {
 
 .has-error label,
 .has-error .control-label {
-  color: #a94442;
+  color: var(--text-red);
+}
+
+#error-label .control-label {
+  color: inherit;
 }
 
 .has-success label,
@@ -1881,6 +1907,11 @@ td.details-row {
   --bs-border-color-translucent: rgba(0, 0, 0, 0.1);
   box-shadow: 0 0 1px var(--bs-border-color-translucent);
 }
+
+.settings-container .card-title {
+  overflow-wrap: anywhere;
+}
+
 .settings-container .card-footer {
   background-color: var(--bs-card-bg);
 }
@@ -2123,15 +2154,15 @@ textarea.no-wrap {
 /*
 Calculate the total height using the number of lines and line-height. Also account for borders and padding.
 Use the same values used by ".form-control" class:
-line-height=1.42857; font-size=14px;
-border-top=1px + padding-top=6px + padding-bottom=6px + border-bottom=1px
+line-height=1.5; font-size=1rem;
+border-top=1px + padding-top=0.375rem + padding-bottom=0.375rem + border-bottom=1px
 
-(num-lines * line-height * font-size) + 14px
+(num-lines * line-height * font-size) + 0.75rem + 2px
 */
 .dhcp-hosts-wrapper {
   --num-lines: 1;
   --max-lines: 12;
-  --total-height: calc((min(var(--num-lines), var(--max-lines)) * 1.42857 * 14px) + 14px);
+  --total-height: calc(min(var(--num-lines), var(--max-lines)) * 1.5rem + 0.75rem + 2px);
   position: relative;
   display: flex;
   gap: 0;
@@ -2329,6 +2360,23 @@ border-top=1px + padding-top=6px + padding-bottom=6px + border-bottom=1px
   text-align: center;
   font-size: 100px;
   font-weight: 600;
+}
+
+/* Tom Select: use the text color of the theme */
+.ts-control,
+.ts-control input,
+.ts-dropdown {
+  color: var(--bs-body-color);
+}
+
+/* Keep the hidden input in place, focusing it must not scroll the table */
+.input-hidden .ts-control > input {
+  left: 0;
+  pointer-events: none;
+}
+
+.table-responsive {
+  position: relative;
 }
 
 /* Select2 custom styles to match BS5 colors, instead of using hard-coded colors */

@@ -47,8 +47,7 @@ function reloadClientSuggestions() {
           // Count number of "," in client.names to determine number of hostnames
           const numHostnames = client.names.split(",").length;
           const pluralHostnames = numHostnames > 1 ? "s" : "";
-          extraInfo =
-            numHostnames + " hostname" + pluralHostnames + ": " + utils.escapeHtml(client.names);
+          extraInfo = numHostnames + " hostname" + pluralHostnames + ": " + client.names;
         }
 
         if (client.macVendor !== null && client.macVendor.length > 0) {
@@ -56,7 +55,7 @@ function reloadClientSuggestions() {
             extraInfo += "; ";
           }
 
-          extraInfo += "vendor: " + utils.escapeHtml(client.macVendor);
+          extraInfo += "vendor: " + client.macVendor;
         }
 
         // Do not add addresses for mock devices as their address is already
@@ -69,8 +68,7 @@ function reloadClientSuggestions() {
           // Count number of "," in client.addresses to determine number of addresses
           const numAddresses = client.addresses.split(",").length;
           const pluralAddresses = numAddresses > 1 ? "es" : "";
-          extraInfo +=
-            numAddresses + " address" + pluralAddresses + ": " + utils.escapeHtml(client.addresses);
+          extraInfo += numAddresses + " address" + pluralAddresses + ": " + client.addresses;
         }
 
         if (extraInfo.length > 0) {
@@ -202,6 +200,11 @@ function initTable() {
                 editClient.call(selectEl);
               });
           }
+
+          // Removing a group with its x leaves the dropdown closed
+          if (!ts.isOpen) {
+            ts.focus();
+          }
         },
         onDropdownClose() {
           // Restore values if the dropdown is closed without clicking the Apply button
@@ -209,8 +212,12 @@ function initTable() {
             return;
           }
 
-          ts.setValue(data.groups);
-          $(applyBtn).removeClass("btn-success").prop("disabled", true).off("click");
+          ts.setValue(data.groups, true);
+          // Not marked as busy any more, so enableAll() keeps it disabled
+          $(applyBtn)
+            .removeClass("btn-success disabled-while-busy")
+            .prop("disabled", true)
+            .off("click");
         },
       });
       $(ts.dropdown)
@@ -365,8 +372,10 @@ function addClient() {
   // - MAC address (in the form AA:BB:CC:DD:EE:FF)
   // - host name, or an interface prefaced with a colon (like :eth0)
   for (const [index, ip] of ips.entries()) {
-    if (utils.validateIPv4CIDR(ip) || utils.validateIPv6CIDR(ip) || utils.validateMAC(ip)) {
-      // Convert input to upper case (important for MAC addresses)
+    if (utils.validateMAC(ip)) {
+      // FTL compares MAC addresses in this form
+      ips[index] = ip.toUpperCase().replaceAll("-", ":");
+    } else if (utils.validateIPv4CIDR(ip) || utils.validateIPv6CIDR(ip)) {
       ips[index] = ip.toUpperCase();
     } else if (!utils.validateClientPattern(ip)) {
       utils.showAlert(

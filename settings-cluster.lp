@@ -122,7 +122,7 @@ PageTitle = "Cluster Settings"
                         <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
                             <span><i class="fa-solid fa-fingerprint"></i>
                                 <strong>This Pi-hole's fingerprint</strong></span>
-                            <code id="node-pin" class="user-select-all"></code>
+                            <code id="node-pin" class="user-select-all text-break"></code>
                             <span class="text-body-secondary small ms-auto">Needed to join through this Pi-hole</span>
                         </div>
                     </div>
@@ -139,7 +139,7 @@ PageTitle = "Cluster Settings"
                                         id="toggle-failover">
                                 <label class="form-check-label" for="toggle-failover">
                                     <strong>DHCP failover</strong><br>
-                                    <span class="text-body-secondary small">Another Pi-hole takes over DHCP when one fails</span>
+                                    <span class="form-text" id="failover-note"></span>
                                 </label>
                             </div>
                             <label class="form-label mb-1" for="vip-address">Virtual IP address</label>

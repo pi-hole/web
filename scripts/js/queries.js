@@ -104,7 +104,7 @@ function initDateRangePicker(data) {
   querytime.daterangepicker(
     {
       timePicker: true,
-      timePickerIncrement: 5,
+      timePickerIncrement: 1,
       timePicker24Hour: true,
       locale: { format: dateformat },
       startDate: from === null ? minDateMoment : moment.unix(from),
@@ -119,7 +119,7 @@ function initDateRangePicker(data) {
     },
     (start, end, label) => {
       from = label === "All Time" ? null : start.valueOf() / 1000;
-      until = label === "All Time" ? null : end.valueOf() / 1000;
+      until = label === "All Time" ? null : end.clone().endOf("minute").valueOf() / 1000;
     }
   );
 
@@ -239,7 +239,7 @@ function parseQueryStatus(data) {
       buttontext = "";
       blocked = true;
       break;
-    case "QUERY_EXTERNAL_BLOCKED_EDE15":
+    case "EXTERNAL_BLOCKED_EDE15":
       colorClass = "text-red";
       icon = "fa-solid fa-ban";
       fieldtext = "Blocked (external, EDE15)";
@@ -268,6 +268,13 @@ function parseQueryStatus(data) {
       fieldtext = "Blocked (exact denied, CNAME)";
       buttontext = buttonAllow;
       isCNAME = true;
+      blocked = true;
+      break;
+    case "DBBUSY":
+      colorClass = "text-red";
+      icon = "fa-solid fa-ban";
+      fieldtext = "Blocked (database busy)";
+      buttontext = "";
       blocked = true;
       break;
     case "RETRIED":
@@ -692,7 +699,7 @@ $(() => {
       },
       { data: "status", responsivePriority: 1, searchable: false },
       { data: "type", responsivePriority: 10, searchable: false },
-      { data: "domain", className: "all" },
+      { data: "domain", className: "all", render: $.fn.dataTable.render.text() },
       { data: "client.ip", responsivePriority: 1, type: "ip-address" },
       { data: "reply.time", render: formatReplyTime, searchable: false },
       { data: null, className: "all dt-center", sortable: false, searchable: false },
@@ -777,7 +784,8 @@ $(() => {
       }
 
       if (querystatus.buttontext !== false) {
-        $("td:eq(6)", row).html(querystatus.buttontext);
+        // The real name of a hidden domain is unknown, so it cannot be added to a list
+        $("td:eq(6)", row).html(data.domain === "hidden" ? "" : querystatus.buttontext);
       }
     },
     drawCallback() {

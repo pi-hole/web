@@ -91,7 +91,7 @@ We can revert this on the future, if text contrast is too low.
 }
 
 td.highlight {
-  background-color: rgba(255, 204, 0, 0.333);
+  --bs-table-bg: rgba(255, 204, 0, 0.333);
 }
 
 .datatable-bt,

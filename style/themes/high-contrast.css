@@ -282,7 +282,7 @@ table.dataTable .allowed-row td {
 }
 
 td.highlight {
-  background-color: rgba(255, 204, 0, 0.333);
+  --bs-table-bg: rgba(255, 204, 0, 0.333);
 }
 
 #network-entries td {
