@@ -162,6 +162,17 @@ function exportPasswordsMatch() {
 
 $("#export-password, #export-password-repeat").on("input", exportPasswordsMatch);
 
+$("#export-password, #export-password-repeat, #import-password").on("keydown", function (event) {
+  if (event.key !== "Enter") {
+    return;
+  }
+
+  event.preventDefault();
+  document
+    .getElementById(this.id === "import-password" ? "submit-import" : "GETTeleporter")
+    .click();
+});
+
 $(".toggle-password").on("click", function () {
   $(".field-icon", this).toggleClass("fa-eye fa-eye-slash");
   const $fields = $($(this).data("target"));
@@ -183,7 +194,10 @@ $("#GETTeleporter").on("click", () => {
   const iconClass = $("#export-icon").attr("class");
   $("#export-icon").attr("class", "fa fa-spinner fa-pulse fa-xl");
 
+  // jQuery does not hand the Blob of an error reply to the callback below
+  const request = new XMLHttpRequest();
   $.ajax({
+    xhr: () => request,
     url: document.body.dataset.apiurl + (encrypt ? "/teleporter/export" : "/teleporter"),
     headers: { "X-CSRF-TOKEN": $('meta[name="csrf-token"]').attr("content") },
     method: encrypt ? "POST" : "GET",
@@ -206,9 +220,16 @@ $("#GETTeleporter").on("click", () => {
 
       URL.revokeObjectURL(url);
     },
-    async error(xhr) {
-      const text = xhr.response instanceof Blob ? await xhr.response.text() : xhr.responseText;
-      utils.showAlert("error", "", "Export failed", text);
+    async error(xhr, status, errorThrown) {
+      let message = errorThrown;
+      try {
+        const { error } = JSON.parse(await request.response.text());
+        message = error.hint ?? error.message;
+      } catch {
+        // No JSON reply, e.g., the connection failed
+      }
+
+      utils.showAlert("error", "", "Export failed", message);
     },
     complete() {
       $button.removeClass("disabled");
