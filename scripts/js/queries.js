@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license.  */
 
-/* global moment:false, utils:false, REFRESH_INTERVAL:false */
+/* global apiFailure:false, moment:false, utils:false, REFRESH_INTERVAL:false */
 
 "use strict";
 
@@ -14,8 +14,8 @@
 let beginningOfTime = null; // seconds since epoch
 // endOfTime should be the end of today (local), in seconds since epoch
 const endOfTime = moment().endOf("day").unix();
-// endOfEpoch to allow live updates to continue beyond end of day
-const endOfEpoch = 2_147_483_647; // Jan 19, 2038, 03:14 in seconds
+// Keep the picker's display defaults out of the API filters. Even a range
+// covering the entire history makes FTL count every matching query.
 let from = null;
 let until = null;
 
@@ -24,6 +24,8 @@ const defaultViewKey = "query-log-default-view";
 
 let table = null;
 let cursor = null;
+let latestRequest;
+const queryError = $('<div class="alert alert-danger" role="alert"></div>');
 const filters = [
   "client_ip",
   "client_name",
@@ -41,8 +43,11 @@ function getDnssecConfig() {
   $.getJSON(document.body.dataset.apiurl + "/config/dns/dnssec", data => {
     doDNSSEC = data.config.dns.dnssec;
 
-    // redraw the table to show the icons when the API call returns
-    $("#all-queries").DataTable().draw();
+    // Redraw the table to show the icons. If the first request is still pending,
+    // its rows are drawn with them anyway.
+    if (doDNSSEC && table.rows().any()) {
+      table.draw(false);
+    }
   });
 }
 
@@ -64,13 +69,6 @@ function initDateRangePicker(data) {
     beginningOfTime = Math.floor(beginningOfTime / 300) * 300;
   }
 
-  // If from/until were not provided via GET, default them
-  // Only use defaults if beginningOfTime is valid
-  if (beginningOfTime !== null) {
-    from ??= beginningOfTime;
-    until ??= endOfTime;
-  }
-
   // If there's no valid data in the database, disable the datepicker
   if (beginningOfTime === null) {
     $("#querytime").prop("disabled", true);
@@ -80,7 +78,7 @@ function initDateRangePicker(data) {
   }
 
   const minDateMoment = moment.unix(beginningOfTime);
-  const maxDateMoment = moment.unix(endOfTime);
+  let maxDateMoment = moment.unix(endOfTime);
   const buildRanges = () => ({
     "Last 10 Minutes": [moment().subtract(10, "minutes"), moment()],
     "Last Hour": [moment().subtract(1, "hours"), moment()],
@@ -101,14 +99,16 @@ function initDateRangePicker(data) {
   });
 
   const querytime = $("#querytime");
+  querytime.prop("disabled", false).removeClass("disabled");
+  $("#querytime-note").empty();
   querytime.daterangepicker(
     {
       timePicker: true,
       timePickerIncrement: 5,
       timePicker24Hour: true,
       locale: { format: dateformat },
-      startDate: moment(from * 1000), // convert to milliseconds since epoch
-      endDate: moment(until * 1000), // convert to milliseconds since epoch
+      startDate: from === null ? minDateMoment : moment.unix(from),
+      endDate: until === null ? maxDateMoment : moment.unix(until),
       ranges: buildRanges(),
       // Don't allow selecting dates outside the database range
       minDate: minDateMoment,
@@ -117,16 +117,17 @@ function initDateRangePicker(data) {
       showDropdowns: true,
       autoUpdateInput: true,
     },
-    (startt, endt) => {
-      // Update global variables
-      // Convert milliseconds (JS) to seconds (API)
-      from = moment(startt).utc().valueOf() / 1000;
-      until = moment(endt).utc().valueOf() / 1000;
+    (start, end, label) => {
+      from = label === "All Time" ? null : start.valueOf() / 1000;
+      until = label === "All Time" ? null : end.valueOf() / 1000;
     }
   );
 
   querytime.on("show.daterangepicker", (_, picker) => {
     // Refresh relative ranges so options like "Last 10 Minutes" are based on now.
+    // A tab can stay open past midnight. Advance the calendar limit as well.
+    maxDateMoment = moment().endOf("day");
+    picker.maxDate = maxDateMoment.clone();
     picker.ranges = buildRanges();
     picker.updateView();
     picker.updateCalendars();
@@ -134,15 +135,38 @@ function initDateRangePicker(data) {
 }
 
 function handleAjaxError(xhr, textStatus) {
-  if (textStatus === "timeout") {
-    alert("The server took too long to send the data.");
-  } else {
-    alert("An unknown error occurred while loading the data.\n" + xhr.responseText);
+  // Ignore the failure of a request that was already replaced by a newer one
+  if (xhr !== latestRequest) {
+    return;
   }
 
-  $("#all-queries_processing").hide();
-  table.clear();
-  table.draw();
+  // Reload the page if the session expired
+  apiFailure(xhr);
+
+  // The next request starts from the newest query again
+  cursor = null;
+
+  let hint = "Click Refresh to try again.";
+  if (xhr.status >= 400 && xhr.status < 500) {
+    // Repeating a rejected request does not help
+    liveMode = false;
+    $("#live").prop("checked", false);
+    hint = "Check the filters and click Refresh.";
+  } else if (liveMode) {
+    utils.setTimer(liveUpdate, 5 * REFRESH_INTERVAL.query_log);
+    hint = "Trying again in a moment.";
+  }
+
+  let message = "Could not update the list.";
+  if (textStatus === "timeout") {
+    message = "The server took too long to respond.";
+  } else if (!table.rows().any()) {
+    message = "Could not load the queries.";
+  }
+
+  // Do not draw the table here, this would repeat the failed request
+  $("#all-queries .dt-empty").text("No data loaded");
+  queryError.text(`${message} ${hint}`).prependTo("#recent-queries > .card-body");
 }
 
 function parseQueryStatus(data) {
@@ -519,45 +543,21 @@ function applyQueryView(upstream) {
   refreshTable();
 }
 
-function filterOn(param, dict) {
-  if (!Object.hasOwn(dict, param)) {
-    return false;
-  }
-
-  const typ = typeof dict[param];
-  return typ === "number" || (typ === "string" && dict[param].length > 0);
-}
-
 function getAPIURL(queryFilters) {
-  let apiurl = document.body.dataset.apiurl + "/queries?";
-  for (const [key, filter] of Object.entries(queryFilters)) {
-    if (!filterOn(key, queryFilters)) {
-      continue;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(queryFilters)) {
+    if (value !== null && value !== "") {
+      params.set(key, value);
     }
-
-    if (!apiurl.endsWith("?")) {
-      apiurl += "&";
-    }
-
-    apiurl += `${key}=${encodeURIComponent(filter)}`;
-  }
-
-  // Omit from/until filtering if we cannot reach these times. This will speed
-  // up the database lookups notably on slow devices. The API accepts timestamps
-  // in seconds since epoch
-  if (from > beginningOfTime) {
-    apiurl += "&from=" + from;
-  }
-
-  if (until > beginningOfTime && until < endOfTime) {
-    apiurl += "&until=" + until;
   }
 
   if ($("#disk").prop("checked")) {
-    apiurl += "&disk=true";
+    params.set("disk", "true");
   }
 
-  return apiurl;
+  // A bookmark with the same filters in a different order should keep its page.
+  params.sort();
+  return document.body.dataset.apiurl + "/queries?" + params.toString();
 }
 
 let liveMode = false;
@@ -565,8 +565,17 @@ const expandedRows = new Set();
 $("#live").prop("checked", liveMode);
 $("#live").on("click", function () {
   liveMode = $(this).prop("checked");
-  until = endOfEpoch; // allow live updates to continue indefinitely
-  liveUpdate();
+  if (liveMode) {
+    // Live updates have no upper time limit, show this in the date picker, too
+    until = null;
+    const picker = $("#querytime").data("daterangepicker");
+    if (picker) {
+      picker.maxDate = moment().endOf("day");
+      picker.setEndDate(picker.maxDate);
+    }
+
+    liveUpdate();
+  }
 });
 
 function liveUpdate() {
@@ -615,6 +624,9 @@ $(() => {
   table = $("#all-queries").DataTable({
     ajax: {
       url: apiURL,
+      beforeSend(xhr) {
+        latestRequest = xhr;
+      },
       error: handleAjaxError,
       dataSrc: "queries",
       data(d) {
@@ -753,6 +765,8 @@ $(() => {
       }
     },
     drawCallback() {
+      queryError.detach();
+
       // Re-open details rows that were expanded before the table was redrawn
       if (expandedRows.size === 0) {
         return;
@@ -790,8 +804,8 @@ $(() => {
           this.footer().replaceChildren(input);
 
           // Event listener for user input
-          input.addEventListener("keyup", () => {
-            if (this.search() !== this.value) {
+          input.addEventListener("input", () => {
+            if (this.search() !== input.value) {
               this.search(input.value).draw();
             }
           });
@@ -867,9 +881,6 @@ $(() => {
 function refreshTable(resetPage = true) {
   // Set cursor to NULL so we pick up newer queries
   cursor = null;
-
-  // Clear table
-  table.clear();
 
   // Source data from API
   const activeFilters = parseFilters();
