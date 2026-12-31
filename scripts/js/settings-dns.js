@@ -433,9 +433,8 @@ function deleteRecord() {
 }
 
 function processDNSConfig() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config/dns?detailed=true", // We need the detailed output to get the DNS server list
-  })
+  globalThis
+    .loadSettings("/dns")
     .done(data => {
       // Initialize the DNS upstreams
       fillDNSupstreams(data.config.dns.upstreams, data.dns_servers);
@@ -481,14 +480,8 @@ function saveRevServerData(data, msg) {
     null
   );
   // Call the API to save only the dns.revServers option
-  return $.ajax({
-    url: document.body.dataset.apiurl + "/config",
-    method: "PATCH",
-    dataType: "json",
-    processData: false,
-    data: JSON.stringify({ config: { dns: { revServers: data } } }),
-    contentType: "application/json; charset=utf-8",
-  })
+  return globalThis
+    .patchSettings({ dns: { revServers: data } })
     .always(() => {
       table.prop("inert", false);
       saveButton.prop("disabled", false);
@@ -513,7 +506,7 @@ function saveRevServerData(data, msg) {
         "error",
         "",
         "Error while applying settings",
-        response.responseText,
+        globalThis.settingsError(response),
         globalThis.toasts.revServers
       );
       console.log(exception); // eslint-disable-line no-console

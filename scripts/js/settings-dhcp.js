@@ -236,9 +236,8 @@ function fillDHCPhosts(data) {
 }
 
 function processDHCPConfig() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config/dhcp?detailed=true",
-  })
+  globalThis
+    .loadSettings("/dhcp")
     .done(data => {
       fillDHCPhosts(data.config.dhcp.hosts);
       setConfigValues("dhcp", "dhcp", data.config.dhcp);

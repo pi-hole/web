@@ -308,9 +308,7 @@ function createDynamicConfigTabs() {
   getReadOnlyKeys()
     .then(keys => {
       readOnlyKeys = keys;
-      return $.ajax({
-        url: document.body.dataset.apiurl + "/config?detailed=true",
-      });
+      return globalThis.loadSettings();
     })
     .done(data => {
       // Create the tabs for the advanced dynamic config topics

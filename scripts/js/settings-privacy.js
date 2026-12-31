@@ -10,9 +10,8 @@
 "use strict";
 
 function getConfig() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config/?detailed=true",
-  })
+  globalThis
+    .loadSettings()
     .done(data => {
       setConfigValues("", "", data.config);
       settingsLoaded();

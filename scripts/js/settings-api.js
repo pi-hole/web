@@ -315,6 +315,7 @@ function setupMcp(api) {
       .done(data => {
         active = !active;
         showStatus();
+        globalThis.settingsChanged({ webserver: { api: { mcp: { tokenHash: null } } } });
         if (active) {
           // A modal keeps the one-time token from being lost to a reload
           $("#mcp-token").val(data.token);
@@ -357,9 +358,8 @@ function setupMcp(api) {
 }
 
 function processWebServerConfig() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config/webserver?detailed=true",
-  })
+  globalThis
+    .loadSettings("/webserver")
     .done(data => {
       setConfigValues("webserver", "webserver", data.config.webserver);
       settingsLoaded();
@@ -457,15 +457,14 @@ $("#apppw_clear").on("click", () => {
   setAppPassword();
 });
 
+function settingsSaveFailed(response) {
+  apiFailure(response);
+  utils.showAlert("error", "", "Error while applying settings", globalThis.settingsError(response));
+}
+
 function setAppPassword() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config",
-    type: "PATCH",
-    dataType: "json",
-    processData: false,
-    data: JSON.stringify({ config: { webserver: { api: { app_pwhash: apppwhash } } } }),
-    contentType: "application/json; charset=utf-8",
-  })
+  globalThis
+    .patchSettings({ webserver: { api: { app_pwhash: apppwhash } } })
     .done(() => {
       $("#modal-apppw").modal("hide");
       const verb = apppwhash.length > 0 ? "enabled" : "disabled";
@@ -479,9 +478,7 @@ function setAppPassword() {
       );
       location.reload();
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .fail(settingsSaveFailed);
 }
 
 // Remove class "password_background" from the password input field with ID
@@ -511,14 +508,8 @@ $("#totp_code").on("keyup", function () {
 });
 
 function setTOTPSecret(secret) {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config",
-    type: "PATCH",
-    dataType: "json",
-    processData: false,
-    data: JSON.stringify({ config: { webserver: { api: { totp_secret: secret } } } }),
-    contentType: "application/json; charset=utf-8",
-  })
+  globalThis
+    .patchSettings({ webserver: { api: { totp_secret: secret } } })
     .done(() => {
       $("#button-enable-totp").addClass("d-none");
       $("#button-disable-totp").removeClass("d-none");
@@ -532,9 +523,7 @@ function setTOTPSecret(secret) {
       );
       location.reload();
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .fail(settingsSaveFailed);
 }
 
 $("#totp_submit").on("click", () => {
