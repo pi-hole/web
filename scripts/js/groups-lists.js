@@ -214,10 +214,8 @@ function initTable() {
       // Hide buttons if all lists were deleted
       const hasRows = this.api().rows({ filter: "applied" }).data().length > 0;
       $(".datatable-bt").css("visibility", hasRows ? "visible" : "hidden");
-
-      $('button[id^="deleteList_"]').on("click", deleteList);
     },
-    rowCallback(row, data) {
+    createdRow(row, data) {
       const dataId = utils.hexEncode(data.address + "_" + data.type);
       $(row).attr("data-id", dataId);
       $(row).attr("data-address", utils.hexEncode(data.address));
@@ -337,7 +335,7 @@ function initTable() {
         '">' +
         '<span class="far fa-trash-alt"></span>' +
         "</button>";
-      $("td:eq(7)", row).html(button);
+      $("td:eq(7)", row).html(button).find("button").on("click", deleteList);
     },
     dom:
       "<'row'<'col-sm-6'l><'col-sm-6'f>>" +
@@ -466,6 +464,8 @@ function initTable() {
     input.setAttribute("autocapitalize", "off");
     input.setAttribute("spellcheck", false);
   }
+
+  return table;
 }
 
 // Remove 'bnt-group' class from container, to avoid grouping
