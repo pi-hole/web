@@ -362,7 +362,6 @@ function processWebServerConfig() {
   })
     .done(data => {
       setConfigValues("webserver", "webserver", data.config.webserver);
-      setupMcp(data.config.webserver.api);
       if (data.config.webserver.api.app_pwhash.value.length > 0) {
         apppwSet = true;
         $("#existing_apppw_warning").show();
@@ -372,6 +371,8 @@ function processWebServerConfig() {
       } else {
         $("#apppw_clear").hide();
       }
+
+      setupMcp(data.config.webserver.api);
     })
     .fail(data => {
       apiFailure(data);
