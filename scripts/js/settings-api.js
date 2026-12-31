@@ -275,11 +275,10 @@ function deleteOneSession(id, len, ownSessionDelete) {
 
 function clearMcpToken() {
   $("#mcp-token").val("");
-  $("#mcp-secret").addClass("d-none");
   $("#mcp-copy").text("Copy");
 }
 
-$("#mcp-done").on("click", clearMcpToken);
+$("#modal-mcp").on("hidden.bs.modal", clearMcpToken);
 $(globalThis).on("pagehide", clearMcpToken);
 $("#mcp-copy").on("click", async () => {
   const token = document.getElementById("mcp-token");
@@ -314,12 +313,12 @@ function setupMcp(api) {
       method: active ? "DELETE" : "POST",
     })
       .done(data => {
-        clearMcpToken();
         active = !active;
         showStatus();
         if (active) {
+          // A modal keeps the one-time token from being lost to a reload
           $("#mcp-token").val(data.token);
-          $("#mcp-secret").removeClass("d-none");
+          $("#modal-mcp").modal("show");
         }
       })
       .fail(data => {

@@ -96,14 +96,6 @@ PageTitle = "Web Interface - API Settings"
                                 <button type="button" class="btn" id="mcp-action"></button>
                                 <span class="ms-2" role="status" id="mcp-status"></span>
                                 <p class="help-block mt-2">Assistants with the token can read your queries, lists and settings.</p>
-                                <div id="mcp-secret" class="mt-3 d-none">
-                                    <label for="mcp-token">Copy this token now, it is only shown once</label>
-                                    <div class="input-group">
-                                        <input id="mcp-token" type="text" class="form-control font-monospace" autocomplete="off" spellcheck="false" readonly>
-                                        <button type="button" id="mcp-copy" class="btn btn-secondary">Copy</button>
-                                        <button type="button" id="mcp-done" class="btn btn-primary">Done</button>
-                                    </div>
-                                </div>
                             </div>
                             <div class="col-lg-6 d-none" id="mcp-permissions">
                                 <p><strong>Assistants may change:</strong></p>
@@ -227,6 +219,26 @@ PageTitle = "Web Interface - API Settings"
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary float-start" data-bs-dismiss="modal">Close</button>
                         <button type="button" id="totp_submit" class="btn btn-secondary" disabled>Enable 2FA</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="modal-mcp" data-bs-backdrop="static" data-bs-keyboard="false" style="display: none;">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h4 class="modal-title">New MCP token</h4>
+                    </div>
+                    <div class="modal-body">
+                        <label for="mcp-token">Copy this token now, it is only shown once</label>
+                        <div class="input-group">
+                            <input id="mcp-token" type="text" class="form-control font-monospace" autocomplete="off" spellcheck="false" readonly>
+                            <button type="button" id="mcp-copy" class="btn btn-secondary">Copy</button>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
                     </div>
                 </div>
             </div>
