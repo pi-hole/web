@@ -5,16 +5,16 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global setConfigValues: false, apiFailure: false */
+/* global settingsLoaded:false, setConfigValues: false, apiFailure: false */
 
 "use strict";
 
 function getConfig() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config/?detailed=true",
-  })
+  globalThis
+    .loadSettings()
     .done(data => {
       setConfigValues("", "", data.config);
+      settingsLoaded();
     })
     .fail(data => {
       apiFailure(data);

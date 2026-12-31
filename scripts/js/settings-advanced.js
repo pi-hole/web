@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, apiFailure: false */
+/* global settingsLoaded:false, utils:false, apiFailure: false */
 
 "use strict";
 
@@ -308,9 +308,7 @@ function createDynamicConfigTabs() {
   getReadOnlyKeys()
     .then(keys => {
       readOnlyKeys = keys;
-      return $.ajax({
-        url: document.body.dataset.apiurl + "/config?detailed=true",
-      });
+      return globalThis.loadSettings();
     })
     .done(data => {
       // Create the tabs for the advanced dynamic config topics
@@ -348,6 +346,7 @@ function createDynamicConfigTabs() {
       $("#advanced-settings-tabs > div:first-child").addClass("active show");
 
       applyOnlyChanged();
+      settingsLoaded();
     })
     .fail(data => {
       apiFailure(data);

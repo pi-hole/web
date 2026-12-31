@@ -135,10 +135,109 @@ function setConfigValues(topic, key, value) {
   }
 }
 
-function saveSettings() {
-  const settings = {};
-  utils.disableAll();
-  $("[data-key]").each(function () {
+// The configuration the page was filled from. Its ETag is only valid for this URL.
+const configUrl = document.body.dataset.apiurl + "/config";
+let configView = { url: configUrl, tag: null, config: {} };
+globalThis.loadSettings = (section = "") => {
+  const url = configUrl + section + "?detailed=true";
+  return $.ajax({ url }).done((data, _, xhr) => {
+    configView = { url, tag: xhr.getResponseHeader("ETag"), config: data.config };
+  });
+};
+
+// Whether all settings being saved still have the value the page has loaded.
+// Write-only values are masked and cannot be compared.
+function unchanged(settings, original, current) {
+  return Object.entries(settings).every(([key, value]) => {
+    const before = original?.[key];
+    const after = current?.[key];
+    if ($.isPlainObject(value)) {
+      return unchanged(value, before, after);
+    }
+
+    return (
+      before?.flags?.write_only === false &&
+      after?.flags?.write_only === false &&
+      JSON.stringify(before.value) === JSON.stringify(after.value)
+    );
+  });
+}
+
+// The loaded configuration with only the saved settings replaced
+function withSaved(settings, original, current) {
+  const result = { ...original };
+  for (const [key, value] of Object.entries(settings)) {
+    result[key] = $.isPlainObject(value)
+      ? withSaved(value, original?.[key], current?.[key])
+      : current?.[key];
+  }
+
+  return result;
+}
+
+globalThis.patchSettings = settings => {
+  const { url, tag, config } = configView;
+  // Some proxies remove the ETag, the settings are then saved unconditionally
+  const submit = etag =>
+    $.ajax({
+      url: etag ? url : configUrl,
+      method: "PATCH",
+      headers: etag ? { "If-Match": etag } : {},
+      dataType: "json",
+      processData: false,
+      data: JSON.stringify({ config: settings }),
+      contentType: "application/json; charset=utf-8",
+    });
+  const saved = (data, etag) => {
+    configView = { url, tag: etag, config: withSaved(settings, config, data.config) };
+    return data;
+  };
+
+  return submit(tag).then(
+    (data, _, xhr) => saved(data, xhr.getResponseHeader("ETag")),
+    (error, status) => {
+      const failed = $.Deferred().reject(error, status);
+      if (error.status !== 412) {
+        return failed;
+      }
+
+      // Something else in this view has changed. Keep the old tag after the
+      // retry, the other fields on the page still show the old values.
+      return $.ajax({ url }).then((data, _, xhr) =>
+        unchanged(settings, config, data.config)
+          ? submit(xhr.getResponseHeader("ETag")).then(answer => saved(answer, tag))
+          : failed
+      );
+    }
+  );
+};
+
+// Use the new tag after the page changed settings through another endpoint.
+// Keep the old one if anything else has changed as well.
+globalThis.settingsChanged = settings => {
+  const { url, config } = configView;
+  return $.ajax({ url }).done((data, _, xhr) => {
+    const expected = withSaved(settings, config, data.config);
+    if (JSON.stringify(expected) === JSON.stringify(data.config)) {
+      configView = { url, tag: xhr.getResponseHeader("ETag"), config: expected };
+    }
+  });
+};
+
+globalThis.settingsError = response =>
+  response.status === 412
+    ? "Settings were changed elsewhere. Reload the page and try again."
+    : response.responseText;
+
+// Compare the values as the form represents them, including merged DNS providers.
+let initialSettings = null;
+globalThis.settingsLoaded = () => {
+  initialSettings = readSettings();
+};
+
+function readSettings() {
+  const values = new Map();
+  $(":input[data-key]").each(function () {
     const key = $(this).data("key");
     let value = $(this).val();
 
@@ -174,22 +273,57 @@ function saveSettings() {
       value = value === "" ? NaN : Number(value);
     }
 
+    values.set(key, value);
+  });
+
+  return values;
+}
+
+function saveSettings() {
+  if (initialSettings === null) {
+    utils.showAlert(
+      "warning",
+      "",
+      "Settings have not loaded",
+      "Wait for the settings to load or reload the page."
+    );
+    return;
+  }
+
+  // Confirm open rows of the static DHCP table, only confirmed rows are part of the settings.
+  // Rows with invalid values stay open and show an error.
+  for (const button of document.querySelectorAll("#StaticDHCPTable .save-static-row")) {
+    button.click();
+    if (button.isConnected) {
+      return;
+    }
+  }
+
+  // Sending untouched fields would overwrite changes made in another tab.
+  const settings = Object.create(null);
+  for (const [key, value] of readSettings()) {
+    if (JSON.stringify(value) === JSON.stringify(initialSettings.get(key))) {
+      continue;
+    }
+
     // Build deep object
     // Transform "foo.bar.baz" into {foo: {bar: {baz: value}}}
     const parts = key.split(".");
-    const obj = {};
-    let tmp = obj;
-    for (let i = 0; i < parts.length - 1; i++) {
-      tmp[parts[i]] = {};
-      tmp = tmp[parts[i]];
+    let target = settings;
+    for (const part of parts.slice(0, -1)) {
+      target[part] ??= Object.create(null);
+      target = target[part];
     }
 
-    tmp[parts.at(-1)] = value;
+    target[parts.at(-1)] = value;
+  }
 
-    // Merge deep object into settings
-    $.extend(true, settings, obj);
-  });
+  if (Object.keys(settings).length === 0) {
+    utils.showAlert("info", "", "No changes to save", "");
+    return;
+  }
 
+  utils.disableAll();
   globalThis.toasts.settings = utils.showAlert(
     "info",
     "",
@@ -199,14 +333,8 @@ function saveSettings() {
   );
 
   // Apply changes
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config",
-    method: "PATCH",
-    dataType: "json",
-    processData: false,
-    data: JSON.stringify({ config: settings }),
-    contentType: "application/json; charset=utf-8",
-  })
+  globalThis
+    .patchSettings(settings)
     .done(data => {
       utils.enableAll();
       // No need to wait if FTL does not restart, show the toast after the reload
@@ -226,7 +354,7 @@ function saveSettings() {
         "error",
         "",
         "Error while applying settings",
-        data.responseText,
+        globalThis.settingsError(data),
         globalThis.toasts.settings
       );
       console.log(exception); // eslint-disable-line no-console
