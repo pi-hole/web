@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global upstreamIPs:false, utils:false */
+/* global utils:false */
 
 "use strict";
 
@@ -103,35 +103,7 @@ globalThis.htmlLegendPlugin = {
       });
 
       const link = document.createElement("a");
-      const isQueryTypeChart = chart.canvas.id === "queryTypePieChart";
-      const isForwardDestinationChart = chart.canvas.id === "forwardDestinationPieChart";
-
-      if (isQueryTypeChart || isForwardDestinationChart) {
-        // Text (link to query log page)
-        link.title = `List ${item.text} queries`;
-        link.className = "legend-label-text clickable";
-
-        if (isQueryTypeChart) {
-          link.href = `queries?type=${item.text}`;
-        } else {
-          // Encode the forward destination as it may contain an "#" character
-          link.href = `queries?upstream=${encodeURIComponent(upstreamIPs[item.index])}`;
-
-          // If server name and IP are different:
-          if (item.text !== upstreamIPs[item.index]) {
-            // replace the title tooltip to include the upstream IP to the text ...
-            link.title = `List ${item.text} (${upstreamIPs[item.index]}) queries`;
-
-            // ... and include the server name (without port) to the querystring, to match
-            // the text used on the SELECT element (sent by suggestions API endpoint)
-            link.href += ` (${item.text.split("#", 1)[0]})`;
-          }
-        }
-      } else {
-        // no clickable links in other charts
-        link.className = "legend-label-text";
-      }
-
+      link.className = "legend-label-text";
       link.style.textDecoration = item.hidden ? "line-through" : "";
       link.textContent = item.text;
 

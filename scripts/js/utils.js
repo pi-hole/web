@@ -634,7 +634,7 @@ function addFromQueryLog(domain, list) {
   });
 }
 
-// Helper functions to format the progress bars used on the Dashboard and Long-term Lists
+// Format a percentage (0-100) in the locale of the browser
 function toPercent(number, fractionDigits = 0) {
   const userLocale = navigator.language || "en-US";
   return new Intl.NumberFormat(userLocale, {
@@ -642,13 +642,6 @@ function toPercent(number, fractionDigits = 0) {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(number / 100);
-}
-
-function colorBar(percentage, total, cssClass) {
-  const formattedPercentage = toPercent(percentage, 1);
-  const title = `${formattedPercentage} of ${total}`;
-  const bar = `<div class="progress-bar ${cssClass}" style="width: ${percentage}%"></div>`;
-  return `<div class="progress progress-sm" title="${title}"> ${bar} </div>`;
 }
 
 function checkMessages() {
@@ -917,40 +910,32 @@ function loadingOverlay(reloadAfterTimeout = false) {
   return true;
 }
 
-// Function that calls a function only if the page is currently visible. This is
-// useful to prevent unnecessary API calls when the page is not visible (e.g.
-// when the user is on another tab).
-function callIfVisible(func) {
-  if (document.hidden) {
-    // Page is not visible, try again in 1 second
-    setTimeout(callIfVisible, 1000, func);
-    return;
-  }
-
-  // Page is visible, call function instead
-  func();
-}
-
-// Timer that calls a function after <interval> milliseconds but only if the
-// page is currently visible. We cancel possibly running timers for the same
-// function before starting a new one to prevent multiple timers running at
-// the same time causing unnecessary identical API calls when the page is
-// visible again.
-function setTimer(func, interval) {
-  // Cancel possibly running timer
+// Keep at most one refresh per function, including when it is already due
+// but waiting for a hidden tab to become visible.
+function setTimer(func, interval, repeat = false) {
   clearTimeout(func.timer);
-  // Start new timer
-  func.timer = setTimeout(callIfVisible, interval, func);
+  document.removeEventListener("visibilitychange", func.onVisible);
+
+  const run = () => {
+    if (document.hidden) {
+      document.addEventListener("visibilitychange", run, { once: true });
+      return;
+    }
+
+    if (repeat) {
+      func.timer = setTimeout(run, interval);
+    }
+
+    func();
+  };
+
+  func.onVisible = run;
+  func.timer = setTimeout(run, interval);
 }
 
 // Same as setTimer() but calls the function every <interval> milliseconds
 function setInter(func, interval) {
-  // Cancel possibly running timer
-  clearTimeout(func.timer);
-  // Start new timer
-  func.timer = setTimeout(callIfVisible, interval, func);
-  // Restart timer
-  setTimeout(setInter, interval, func, interval);
+  setTimer(func, interval, true);
 }
 
 /**
@@ -966,6 +951,54 @@ function toggleBoxCollapse(card, expand = true) {
   }
 
   card.classList.toggle("collapsed-card", !expand);
+}
+
+// Ask before a destructive action; onConfirm runs only on the confirm button.
+// The text is HTML, so it must not contain unescaped API data
+function confirmDialog({
+  title,
+  text,
+  confirmButton,
+  cancelButton,
+  confirmButtonClass,
+  cancelButtonClass,
+  onConfirm,
+}) {
+  if (document.querySelector(".confirmation-modal") !== null) {
+    return;
+  }
+
+  const modal = document.createElement("div");
+  modal.className = "confirmation-modal modal fade";
+  modal.tabIndex = -1;
+  modal.innerHTML = `<div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h4 class="modal-title"></h4>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn confirm" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn cancel" data-bs-dismiss="modal"></button>
+        </div>
+      </div>
+    </div>`;
+  modal.querySelector(".modal-title").textContent = title;
+  modal.querySelector(".modal-body").innerHTML = text;
+
+  const confirm = modal.querySelector(".confirm");
+  confirm.classList.add(confirmButtonClass);
+  confirm.textContent = confirmButton;
+  confirm.addEventListener("click", () => onConfirm());
+
+  const cancel = modal.querySelector(".cancel");
+  cancel.classList.add(cancelButtonClass);
+  cancel.textContent = cancelButton;
+
+  modal.addEventListener("hidden.bs.modal", () => modal.remove());
+  document.body.append(modal);
+  bootstrap.Modal.getOrCreateInstance(modal).show();
 }
 
 globalThis.utils = (function () {
@@ -994,7 +1027,6 @@ globalThis.utils = (function () {
     validateHostname,
     addFromQueryLog,
     toPercent,
-    colorBar,
     checkMessages,
     doLogout,
     renderTimestamp,
@@ -1010,5 +1042,6 @@ globalThis.utils = (function () {
     setInter,
     toggleBoxCollapse,
     base64ToString,
+    confirmDialog,
   };
 })();

@@ -157,8 +157,6 @@ function setMetrics(data, prefix) {
   }
 }
 
-let metricsTimer = null;
-
 function updateMetrics() {
   $.ajax({
     url: document.body.dataset.apiurl + "/info/metrics",
@@ -178,85 +176,73 @@ function updateMetrics() {
       );
 
       $("div[id^='sysinfo-metrics-overlay']").hide();
-      clearTimeout(metricsTimer);
-      metricsTimer = utils.setTimer(updateMetrics, REFRESH_INTERVAL.metrics);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateMetrics, REFRESH_INTERVAL.metrics))
+    .fail(apiFailure);
 }
 
-$(".confirm-restartdns").confirm({
-  text:
-    "Are you sure you want to send a restart command to your DNS server?<br><br>" +
-    "This will clear the DNS cache and may temporarily interrupt your internet connection.<br>" +
-    "Furthermore, you will be logged out of the web interface as consequence of this action.",
-  title: "Confirmation required",
-  confirm() {
-    $.ajax({
-      url: document.body.dataset.apiurl + "/action/restartdns",
-      type: "POST",
-    }).fail(data => {
-      apiFailure(data);
-    });
-  },
-  cancel() {
-    // nothing to do
-  },
-  confirmButton: "Yes, restart DNS server",
-  cancelButton: "No, go back",
-  post: true,
-  confirmButtonClass: "btn-danger",
-  cancelButtonClass: "btn-secondary",
-  dialogClass: "modal-dialog",
+$(".confirm-restartdns").on("click", () => {
+  utils.confirmDialog({
+    text:
+      "Are you sure you want to send a restart command to your DNS server?<br><br>" +
+      "This will clear the DNS cache and may temporarily interrupt your internet connection.<br>" +
+      "Furthermore, you will be logged out of the web interface as consequence of this action.",
+    title: "Confirmation required",
+    onConfirm() {
+      $.ajax({
+        url: document.body.dataset.apiurl + "/action/restartdns",
+        type: "POST",
+      }).fail(data => {
+        apiFailure(data);
+      });
+    },
+    confirmButton: "Yes, restart DNS server",
+    cancelButton: "No, go back",
+    confirmButtonClass: "btn-danger",
+    cancelButtonClass: "btn-secondary",
+  });
 });
 
-$(".confirm-flushlogs").confirm({
-  text:
-    "Are you sure you want to flush your logs?<br><br>" +
-    "<strong>This will clear all logs and cannot be undone.</strong>",
-  title: "Confirmation required",
-  confirm() {
-    $.ajax({
-      url: document.body.dataset.apiurl + "/action/flush/logs",
-      type: "POST",
-    }).fail(data => {
-      apiFailure(data);
-    });
-  },
-  cancel() {
-    // nothing to do
-  },
-  confirmButton: "Yes, flush logs",
-  cancelButton: "No, go back",
-  post: true,
-  confirmButtonClass: "btn-danger",
-  cancelButtonClass: "btn-secondary",
-  dialogClass: "modal-dialog",
+$(".confirm-flushlogs").on("click", () => {
+  utils.confirmDialog({
+    text:
+      "Are you sure you want to flush your logs?<br><br>" +
+      "<strong>This will clear all logs and cannot be undone.</strong>",
+    title: "Confirmation required",
+    onConfirm() {
+      $.ajax({
+        url: document.body.dataset.apiurl + "/action/flush/logs",
+        type: "POST",
+      }).fail(data => {
+        apiFailure(data);
+      });
+    },
+    confirmButton: "Yes, flush logs",
+    cancelButton: "No, go back",
+    confirmButtonClass: "btn-danger",
+    cancelButtonClass: "btn-secondary",
+  });
 });
 
-$(".confirm-flusharp").confirm({
-  text:
-    "Are you sure you want to flush your network table?<br><br>" +
-    "<strong>This will clear all entries and cannot be undone.</strong>",
-  title: "Confirmation required",
-  confirm() {
-    $.ajax({
-      url: document.body.dataset.apiurl + "/action/flush/network",
-      type: "POST",
-    }).fail(data => {
-      apiFailure(data);
-    });
-  },
-  cancel() {
-    // nothing to do
-  },
-  confirmButton: "Yes, flush my network table",
-  cancelButton: "No, go back",
-  post: true,
-  confirmButtonClass: "btn-danger",
-  cancelButtonClass: "btn-secondary",
-  dialogClass: "modal-dialog",
+$(".confirm-flusharp").on("click", () => {
+  utils.confirmDialog({
+    text:
+      "Are you sure you want to flush your network table?<br><br>" +
+      "<strong>This will clear all entries and cannot be undone.</strong>",
+    title: "Confirmation required",
+    onConfirm() {
+      $.ajax({
+        url: document.body.dataset.apiurl + "/action/flush/network",
+        type: "POST",
+      }).fail(data => {
+        apiFailure(data);
+      });
+    },
+    confirmButton: "Yes, flush my network table",
+    cancelButton: "No, go back",
+    confirmButtonClass: "btn-danger",
+    cancelButtonClass: "btn-secondary",
+  });
 });
 
 $(() => {

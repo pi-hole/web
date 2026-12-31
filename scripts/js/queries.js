@@ -798,15 +798,14 @@ $(() => {
   $("#all-queries tbody").on("click", "button", function (event) {
     const button = $(this);
     const tr = button.parents("tr");
-    const allowButton = button[0].classList.contains("text-green");
-    const denyButton = button[0].classList.contains("text-red");
+    const allowButton = button[0].classList.contains("btn-whitelist");
+    const denyButton = button[0].classList.contains("btn-blacklist");
     const data = table.row(tr).data();
     if (denyButton) {
       utils.addFromQueryLog(data.domain, "deny");
     } else if (allowButton) {
       utils.addFromQueryLog(data.domain, "allow");
     }
-    // else: no (colorful) button, so nothing to do
 
     // Prevent tr click even tto be triggered for row from opening/closing
     event.stopPropagation();
