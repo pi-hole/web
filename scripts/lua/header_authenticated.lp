@@ -51,8 +51,6 @@ mg.include('header.lp','r')
     <!-- /JS Warning -->
 </noscript>
 
-<!-- Send token to JS -->
-<div id="enableTimer" hidden></div>
 <div class="app-wrapper">
     <nav class="app-header navbar navbar-expand" data-bs-theme="dark">
         <div class="container-fluid">

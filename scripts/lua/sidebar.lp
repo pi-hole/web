@@ -90,6 +90,7 @@
                     <li id="pihole-disable" class="nav-item menu-dns">
                         <a href="#" class="nav-link">
                             <i class="nav-icon fa fa-fw fa-stop"></i> <p>Disable Blocking&nbsp;&nbsp;&nbsp;<span id="flip-status-disable"></span>
+                            <small id="disableCountdown" class="d-block"></small>
                             <i class="nav-arrow fa fa-angle-left"></i></p>
                         </a>
                         <ul class="nav nav-treeview">
@@ -124,7 +125,7 @@
                     <li id="pihole-enable" class="nav-item menu-dns" style="display: none;">
                         <a href="#" class="nav-link">
                             <i class="nav-icon fa fa-fw fa-play"></i>
-                            <p id="enableLabel">Enable Blocking&nbsp;&nbsp;&nbsp;
+                            <p id="enableLabel">Enable Blocking<span id="enableCountdown"></span>&nbsp;&nbsp;&nbsp;
                                 <span id="flip-status-enable"></span>
                             </p>
                         </a>
