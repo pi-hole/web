@@ -345,15 +345,14 @@ function setupMcp(api) {
       return;
     }
 
-    $.confirm({
+    utils.confirmDialog({
       title: "Remove token?",
       text: "All assistants lose access.",
-      confirm: changeToken,
+      onConfirm: changeToken,
       confirmButton: "Remove token",
       cancelButton: "Cancel",
       confirmButtonClass: "btn-danger",
       cancelButtonClass: "btn-secondary",
-      dialogClass: "modal-dialog",
     });
   });
 }
