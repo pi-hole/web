@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, apiFailure: false */
+/* global settingsLoaded:false, utils:false, apiFailure: false */
 
 "use strict";
 
@@ -40,6 +40,9 @@ function boxIcons(value) {
       : "") +
     (value.readOnly && !value.flags.env_var
       ? '<i class="fas fa-lock text-orange" title="' + utils.escapeHtml(value.readOnly) + '"></i>'
+      : "") +
+    (value.flags.write_only
+      ? '<i class="fas fa-eye-slash text-orange" title="Write-only setting, the value cannot be read back"></i>'
       : "") +
     "</span>"
   );
@@ -86,11 +89,16 @@ function valueDetails(key, value) {
   switch (value.type) {
     case "IPv4 address":
     case "IPv6 address":
+    case "password (write-only string)":
     case "string": {
+      // new-password keeps password managers from filling in write-only secrets
+      const inputAttributes = value.flags.write_only
+        ? 'type="password" autocomplete="new-password"'
+        : 'type="text"';
       content +=
         '<label class="col-sm-2 control-label">Value <small>(string)</small></label>' +
         '<div class="col-sm-10">' +
-        '<input type="text" class="form-control" value="' +
+        `<input ${inputAttributes} class="form-control" value="` +
         utils.escapeHtml(value.value) +
         '" data-key="' +
         utils.escapeHtml(key) +
@@ -236,24 +244,6 @@ function valueDetails(key, value) {
       break;
     }
 
-    case "password (write-only string)": {
-      content +=
-        '<label class="col-sm-2 control-label">Value <small>(string)</small></label>' +
-        '<div class="col-sm-10">' +
-        '<input type="password" class="form-control" value="' +
-        utils.escapeHtml(value.value) +
-        '" data-key="' +
-        key +
-        '"' +
-        extraAttributes +
-        "> " +
-        defaultValueHint +
-        addAllowedValues(value.allowed) +
-        "</div>";
-
-      break;
-    }
-
     default: {
       content += "TYPE " + value.type + " NOT DEFINED";
     }
@@ -318,9 +308,7 @@ function createDynamicConfigTabs() {
   getReadOnlyKeys()
     .then(keys => {
       readOnlyKeys = keys;
-      return $.ajax({
-        url: document.body.dataset.apiurl + "/config?detailed=true",
-      });
+      return globalThis.loadSettings();
     })
     .done(data => {
       // Create the tabs for the advanced dynamic config topics
@@ -358,6 +346,7 @@ function createDynamicConfigTabs() {
       $("#advanced-settings-tabs > div:first-child").addClass("active show");
 
       applyOnlyChanged();
+      settingsLoaded();
     })
     .fail(data => {
       apiFailure(data);

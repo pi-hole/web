@@ -47,8 +47,14 @@ function getGroups() {
         populateGroupSelect($(element));
       }
 
-      // Actually load table contents
-      initTable();
+      const table = initTable();
+      // Tom Select puts dropdowns in the page body. Release them before a
+      // successful reload replaces the rows, including those on other pages.
+      table.on("xhr", (_event, _settings, json) => {
+        if (json !== null) {
+          table.$("select.group-select").each((_, select) => select.tomselect.destroy());
+        }
+      });
     },
     error(data) {
       apiFailure(data);

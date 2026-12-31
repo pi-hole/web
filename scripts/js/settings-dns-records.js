@@ -66,24 +66,25 @@ function populateDataTable(endpoint) {
     ];
   }
 
-  const setByEnv = false;
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config/dns/" + endpoint + "?detailed=true",
-  }).done(data => {
-    // Set the title icons if needed
-    setConfigValues("dns", "dns", data.config.dns);
-
-    // disable input fields if set by env var
-    if (data.config.dns[endpoint].flags.env_var) {
-      $(`.${endpoint}`).prop("disabled", true);
-    }
-  });
-
-  $(`#${endpoint}-Table`).DataTable({
+  const table = $(`#${endpoint}-Table`);
+  let setByEnv;
+  table.find("tfoot").hide();
+  table.DataTable({
     ajax: {
       url: document.body.dataset.apiurl + "/config/dns/" + endpoint,
-      type: "GET",
-      dataSrc: `config.dns.${endpoint}`,
+      // Get the read-only flag with the initial records. After edits we only need the list.
+      data: () => ({ detailed: setByEnv === undefined }),
+      dataSrc(data) {
+        const setting = data.config.dns[endpoint];
+        if (Array.isArray(setting)) {
+          return setting;
+        }
+
+        setConfigValues("dns", "dns", data.config.dns);
+        setByEnv = setting.flags.env_var;
+        table.find("tfoot").toggle(!setByEnv);
+        return setting.value;
+      },
     },
     autoWidth: false,
     columns,
@@ -93,11 +94,13 @@ function populateDataTable(endpoint) {
         render: $.fn.dataTable.render.text(),
       },
     ],
-    drawCallback() {
-      $(`button[id^="delete${endpoint}"]`).on("click", deleteRecord);
-    },
     rowCallback(row, data) {
       $(row).attr("data-id", data);
+
+      if (setByEnv) {
+        $("td:last", row).empty();
+        return;
+      }
 
       // Create delete button
       const button = document.createElement("button");
@@ -109,9 +112,7 @@ function populateDataTable(endpoint) {
       // Set data-* attributes
       button.dataset.type = endpoint;
       button.dataset.tag = data;
-
-      // Disable the button if set by environment variables
-      button.disabled = setByEnv;
+      button.addEventListener("click", deleteRecord);
 
       // Add a trash icon to the button
       const iconSpan = document.createElement("span");
@@ -119,7 +120,7 @@ function populateDataTable(endpoint) {
       button.append(iconSpan);
 
       // Add the button to the table row
-      $(`td:eq(${endpoint === "hosts" ? 2 : 3})`, row).html(button);
+      $("td:last", row).html(button);
     },
     dom:
       "<'row'<'col-sm-5'l><'col-sm-7'f>>" +

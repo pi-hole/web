@@ -123,164 +123,77 @@ mg.include('scripts/lua/header_authenticated.lp','r')
         </div>
 
         <div class="row">
-            <div class="col-md-6">
-                <div class="card" id="query-types-pie">
-                    <div class="card-header">
-                        <h3 class="card-title">Query Types</h3>
+            <? for _, chart in ipairs({{"query-types", "Query types"}, {"query-destinations", "Query destinations"}}) do ?>
+            <div class="col-lg-6">
+                <div class="card query-breakdown" id="<?=chart[1]?>">
+                    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <h3 class="card-title me-auto"><?=chart[2]?></h3>
+                        <small class="text-body-secondary text-end"></small>
                     </div>
-                    <div class="card-body">
-                        <div style="width:50%">
-                            <canvas id="queryTypePieChart" width="280" height="280"></canvas>
-                        </div>
-                        <div class="chart-legend" style="width:50%" id="query-types-legend" ></div>
-                    </div>
+                    <ul class="card-body list-unstyled mb-0" aria-label="<?=chart[2]?>"></ul>
                     <div class="overlay">
                         <i class="fa fa-sync fa-spin"></i>
                     </div>
-                    <!-- /.card-body -->
                 </div>
             </div>
-            <div class="col-md-6">
-                <div class="card" id="forward-destinations-pie">
-                    <div class="card-header">
-                        <h3 class="card-title">Upstream servers</h3>
-                    </div>
-                    <div class="card-body">
-                        <div style="width:50%">
-                            <canvas id="forwardDestinationPieChart" width="280" height="280" class="no-user-select"></canvas>
-                        </div>
-                        <div class="chart-legend" style="width:50%" id="forward-destinations-legend"></div>
-                    </div>
-                    <div class="overlay">
-                        <i class="fa fa-sync fa-spin"></i>
-                    </div>
-                    <!-- /.card-body -->
-                </div>
-            </div>
+            <? end ?>
         </div>
+        <template id="query-share">
+            <li class="query-share">
+                <div><a class="fw-semibold"></a> <small class="text-body-secondary d-inline-block"></small></div>
+                <span></span>
+                <strong class="fw-semibold"></strong>
+                <div class="progress" aria-hidden="true"><div class="progress-bar"></div></div>
+            </li>
+        </template>
 
         <? if pihole.boxedlayout() then tablelayout = 'col-md-6' else  tablelayout = 'col-md-6 col-lg-6' end ?>
         <div class="row">
+            <?
+            local lists = {
+                {"domain-frequency", "Top permitted domains", "Domain", "Of all"},
+                {"ad-frequency", "Top blocked domains", "Domain", "Of blocked"},
+                {"client-frequency", "Top clients", "Client", "Of all"},
+                {"client-frequency-blocked", "Top clients by blocked queries", "Client", "Of blocked"}
+            }
+            for _, list in ipairs(lists) do ?>
             <div class="<?=tablelayout?>">
-                <div class="card" id="domain-frequency">
+                <div class="card query-ranking" id="<?=list[1]?>">
                     <div class="card-header">
-                        <h3 class="card-title">Top Permitted Domains</h3>
+                        <h3 class="card-title"><?=list[2]?></h3>
                     </div>
-                    <!-- /.card-header -->
-                    <div class="card-body">
-                        <div class="table-responsive">
-                            <table class="table table-striped table-bordered">
-                                <thead>
-                                    <tr>
-                                    <th>Domain</th>
-                                    <th>Hits</th>
-                                    <th>Frequency</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                </tbody>
-                            </table>
-                        </div>
+                    <div class="card-body py-2">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col"><?=list[3]?></th>
+                                    <th scope="col">Queries</th>
+                                    <th scope="col"><?=list[4]?></th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
                     </div>
                     <div class="overlay">
                         <i class="fa fa-sync fa-spin"></i>
                     </div>
-                    <!-- /.card-body -->
                 </div>
-                <!-- /.card -->
             </div>
-            <!-- /.col -->
-            <div class="<?=tablelayout?>">
-                <div class="card" id="ad-frequency">
-                    <div class="card-header">
-                        <h3 class="card-title">Top Blocked Domains</h3>
-                    </div>
-                    <!-- /.card-header -->
-                    <div class="card-body">
-                        <div class="table-responsive">
-                            <table class="table table-striped table-bordered">
-                                <thead>
-                                    <tr>
-                                    <th>Domain</th>
-                                    <th>Hits</th>
-                                    <th>Frequency</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="overlay">
-                        <i class="fa fa-sync fa-spin"></i>
-                    </div>
-                    <!-- /.card-body -->
-                </div>
-                <!-- /.card -->
-            </div>
+            <? end ?>
         </div>
-        <div class="row">
-            <!-- /.col -->
-            <div class="<?=tablelayout?>">
-                <div class="card" id="client-frequency">
-                    <div class="card-header">
-                        <h3 class="card-title">Top Clients (total)</h3>
+
+        <template id="ranking-row">
+            <tr>
+                <td><a></a></td>
+                <td></td>
+                <td>
+                    <div class="d-flex align-items-center justify-content-end gap-2">
+                        <div class="progress flex-grow-1 d-none d-sm-flex" aria-hidden="true"><div class="progress-bar"></div></div>
+                        <span></span>
                     </div>
-                    <!-- /.card-header -->
-                    <div class="card-body">
-                        <div class="table-responsive">
-                            <table class="table table-striped table-bordered">
-                                <thead>
-                                    <tr>
-                                    <th>Client</th>
-                                    <th>Requests</th>
-                                    <th>Frequency</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="overlay">
-                        <i class="fa fa-sync fa-spin"></i>
-                    </div>
-                    <!-- /.card-body -->
-                </div>
-                <!-- /.card -->
-            </div>
-            <!-- /.col -->
-            <div class="<?=tablelayout?>">
-                <div class="card" id="client-frequency-blocked">
-                    <div class="card-header">
-                        <h3 class="card-title">Top Clients (blocked only)</h3>
-                    </div>
-                    <!-- /.card-header -->
-                    <div class="card-body">
-                        <div class="table-responsive">
-                            <table class="table table-striped table-bordered">
-                                <thead>
-                                    <tr>
-                                    <th>Client</th>
-                                    <th>Requests</th>
-                                    <th>Frequency</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="overlay">
-                        <i class="fa fa-sync fa-spin"></i>
-                    </div>
-                    <!-- /.card-body -->
-                </div>
-                <!-- /.card -->
-            </div>
-            <!-- /.col -->
-        </div>
-        <!-- /.row -->
+                </td>
+            </tr>
+        </template>
 
     </div><!-- /.container-fluid -->
 </div><!-- /.app-content -->

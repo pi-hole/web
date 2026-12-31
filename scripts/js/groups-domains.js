@@ -42,9 +42,11 @@ $(() => {
   // Domain suggestion handling
   let suggestTimeout;
   $("#new_domain").on("input", e => {
-    hideSuggestDomains();
+    $("#suggest_domains").hide();
     clearTimeout(suggestTimeout);
-    suggestTimeout = setTimeout(showSuggestDomains, 1000, e.target.value);
+    // A pasted URL is ready to parse. Keep the delay while the user is typing.
+    const delay = e.originalEvent?.inputType === "insertFromPaste" ? 0 : 1000;
+    suggestTimeout = setTimeout(showSuggestDomains, delay, e.target.value);
   });
 
   getGroups();
@@ -60,7 +62,7 @@ function showSuggestDomains(value) {
     return $('<button type="button" class="btn-link btn-block text-right">')
       .append($("<em>").text(hostname))
       .on("click", () => {
-        hideSuggestDomains();
+        suggestDomainEl.hide();
         newDomainEl.val(hostname);
       });
   }
@@ -79,10 +81,7 @@ function showSuggestDomains(value) {
       );
     }
 
-    suggestDomainEl.slideUp("fast", () => {
-      suggestDomainEl.html(suggestTable);
-      suggestDomainEl.slideDown("fast");
-    });
+    suggestDomainEl.html(suggestTable).show();
   } catch (error) {
     const { message } = error;
     const isValidUrlError =
@@ -93,10 +92,6 @@ function showSuggestDomains(value) {
       throw error;
     }
   }
-}
-
-function hideSuggestDomains() {
-  $("#suggest_domains").slideUp("fast");
 }
 
 function initTable() {
@@ -141,10 +136,8 @@ function initTable() {
       // Hide buttons if all domains were deleted
       const hasRows = this.api().rows({ filter: "applied" }).data().length > 0;
       $(".datatable-bt").css("visibility", hasRows ? "visible" : "hidden");
-
-      $('button[id^="deleteDomain_"]').on("click", deleteDomain);
     },
-    rowCallback(row, data) {
+    createdRow(row, data) {
       const dataId = utils.hexEncode(data.domain) + "_" + data.type + "_" + data.kind;
       $(row).attr("data-id", dataId);
       // Tooltip for domain
@@ -283,7 +276,7 @@ function initTable() {
         '">' +
         '<span class="far fa-trash-alt"></span>' +
         "</button>";
-      $("td:eq(6)", row).html(button);
+      $("td:eq(6)", row).html(button).find("button").on("click", deleteDomain);
     },
     select: {
       style: "multi",
@@ -398,6 +391,8 @@ function initTable() {
     table.order([[0, "asc"]]).draw();
     $("#resetButton").addClass("d-none");
   });
+
+  return table;
 }
 
 // Enable "filter by type" functionality, using checkboxes

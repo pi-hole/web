@@ -36,15 +36,19 @@ function secondsTimeSpanToHMS(seconds) {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+let countDownTimer;
+
 function piholeChanged(blocking, timer = null) {
   const status = $("#status");
   const ena = $("#pihole-enable");
   const dis = $("#pihole-disable");
-  const enaT = $("#enableTimer");
 
-  if (timer !== null && Number(timer) > 0) {
-    enaT.text(Date.now() + Number(timer) * 1000);
-    setTimeout(countDown, 100);
+  // Every status update replaces the countdown of the previous one
+  clearTimeout(countDownTimer);
+  if (timer === null) {
+    $("#enableCountdown, #disableCountdown").text("");
+  } else {
+    countDownTimer = setTimeout(countDown, 0, blocking, Date.now() + timer * 1000);
   }
 
   switch (blocking) {
@@ -83,28 +87,23 @@ function piholeChanged(blocking, timer = null) {
   }
 }
 
-function countDown() {
-  const ena = $("#enableLabel");
+// A timed "disable" counts down on "Enable Blocking", a timed "enable" (as set
+// by `pihole enable <time>`) on "Disable Blocking"
+function countDown(blocking, target) {
+  const seconds = Math.ceil((target - Date.now()) / 1000);
+  const running = seconds > 0;
+  const time = secondsTimeSpanToHMS(seconds);
 
-  //Stop and remove timer when user enabled early
-  if ($("#pihole-enable").is(":hidden")) {
-    ena.text("Enable Blocking");
-    return;
-  }
+  $("#enableCountdown").text(running && blocking === "disabled" ? ` (${time})` : "");
+  // "Disable Blocking" already carries the arrow of its submenu, so its
+  // countdown goes on a line of its own rather than behind the label
+  $("#disableCountdown").text(running && blocking === "enabled" ? `${time} remaining` : "");
 
-  const enaT = $("#enableTimer");
-  const target = new Date(Math.trunc(Number(enaT.text())));
-  const seconds = Math.round((target.getTime() - Date.now()) / 1000);
-
-  if (seconds > 0) {
-    setTimeout(countDown, 1000);
-    ena.text("Enable Blocking (" + secondsTimeSpanToHMS(seconds) + ")");
+  if (running) {
+    countDownTimer = setTimeout(countDown, 1000, blocking, target);
   } else {
-    ena.text("Enable Blocking");
-    piholeChanged("enabled", null);
-    if (localStorage) {
-      localStorage.removeItem("countDownTarget");
-    }
+    // Another client may have changed the timer, so ask FTL for the new state
+    utils.setTimer(checkBlocking, 200);
   }
 }
 
@@ -177,8 +176,6 @@ function testCookies() {
   return ret;
 }
 
-let systemTimer;
-let versionTimer;
 function updateInfo() {
   updateSystemInfo();
   updateVersionInfo();
@@ -217,7 +214,6 @@ function updateQueryFrequency(intl, frequency) {
     .attr("title", title);
 }
 
-let ftlinfoTimer = null;
 function updateFtlInfo() {
   $.ajax({
     url: document.body.dataset.apiurl + "/info/ftl",
@@ -262,13 +258,9 @@ function updateFtlInfo() {
         "title",
         ftl.allow_destructive ? "" : "Destructive actions are disabled by a config setting"
       );
-
-      clearTimeout(ftlinfoTimer);
-      ftlinfoTimer = utils.setTimer(updateFtlInfo, REFRESH_INTERVAL.ftl);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateFtlInfo, REFRESH_INTERVAL.ftl))
+    .fail(apiFailure);
 }
 
 function updateSystemInfo() {
@@ -376,13 +368,9 @@ function updateSystemInfo() {
         moment.duration(1000 * system.uptime).humanize() + " (running since " + startdate + ")"
       );
       $("#sysinfo-system-overlay").hide();
-
-      clearTimeout(systemTimer);
-      systemTimer = utils.setTimer(updateSystemInfo, REFRESH_INTERVAL.system);
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .always(() => utils.setTimer(updateSystemInfo, REFRESH_INTERVAL.system))
+    .fail(apiFailure);
 }
 
 function apiFailure(data) {
@@ -442,9 +430,11 @@ function versionCompare(v1, v2) {
 }
 
 function updateVersionInfo() {
-  $.ajax({
+  const request = $.ajax({
     url: document.body.dataset.apiurl + "/info/version",
-  }).done(data => {
+  });
+  request.always(() => utils.setTimer(updateVersionInfo, REFRESH_INTERVAL.version));
+  request.done(data => {
     const version = data.version;
     let updateAvailable = false;
     let dockerUpdate = false;
@@ -595,22 +585,12 @@ function updateVersionInfo() {
         )
         .addClass("w-100");
     }
-
-    clearTimeout(versionTimer);
-    versionTimer = utils.setTimer(updateVersionInfo, REFRESH_INTERVAL.version);
   });
 }
 
 $(() => {
   if (!globalThis._isLoginPage) {
     updateInfo();
-  }
-
-  const enaT = $("#enableTimer");
-  const target = new Date(Math.trunc(Number(enaT.text())));
-  const seconds = Math.round((target.getTime() - Date.now()) / 1000);
-  if (seconds > 0) {
-    setTimeout(countDown, 100);
   }
 
   if (!testCookies() && $("#cookieInfo").length > 0) {
@@ -628,7 +608,6 @@ $(() => {
 // Handle Enable/Disable
 $("#pihole-enable").on("click", e => {
   e.preventDefault();
-  localStorage.removeItem("countDownTarget");
   piholeChange("enable", "");
 });
 $("#pihole-disable-indefinitely").on("click", e => {

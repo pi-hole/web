@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, setConfigValues: false, apiFailure: false, QRious: false */
+/* global settingsLoaded:false, utils:false, setConfigValues: false, apiFailure: false, QRious: false */
 
 "use strict";
 
@@ -273,12 +273,96 @@ function deleteOneSession(id, len, ownSessionDelete) {
     });
 }
 
+function clearMcpToken() {
+  $("#mcp-token").val("");
+  $("#mcp-copy").text("Copy");
+}
+
+$("#modal-mcp").on("hidden.bs.modal", clearMcpToken);
+$(globalThis).on("pagehide", clearMcpToken);
+$("#mcp-copy").on("click", async () => {
+  const token = document.getElementById("mcp-token");
+  try {
+    await navigator.clipboard.writeText(token.value);
+    $("#mcp-copy").text("Copied");
+  } catch {
+    // The clipboard API may be unavailable over HTTP.
+    token.select();
+  }
+});
+
+function setupMcp(api) {
+  const action = $("#mcp-action");
+  const hash = api.mcp.tokenHash;
+  let active = hash.modified;
+  $("#mcp-url").text(new URL(document.body.dataset.apiurl + "/mcp", location.href).href);
+
+  function showStatus() {
+    action
+      .toggleClass("btn-danger", active)
+      .toggleClass("btn-primary", !active)
+      .text(active ? "Remove token" : "Create token");
+    $("#mcp-status").text(active ? "On" : "Off");
+    $("#mcp-permissions").toggleClass("d-none", !active);
+  }
+
+  function changeToken() {
+    action.prop("disabled", true);
+    $.ajax({
+      url: document.body.dataset.apiurl + "/auth/mcp",
+      method: active ? "DELETE" : "POST",
+    })
+      .done(data => {
+        active = !active;
+        showStatus();
+        globalThis.settingsChanged({ webserver: { api: { mcp: { tokenHash: null } } } });
+        if (active) {
+          // A modal keeps the one-time token from being lost to a reload
+          $("#mcp-token").val(data.token);
+          $("#modal-mcp").modal("show");
+        }
+      })
+      .fail(data => {
+        apiFailure(data);
+      })
+      .always(() => {
+        action.prop("disabled", false);
+      });
+  }
+
+  showStatus();
+  if (hash.flags.env_var || !api.pwhash.modified) {
+    action.prop("disabled", true);
+    $("#mcp-status").text(
+      hash.flags.env_var ? "Set by an environment variable" : "Set a web password first"
+    );
+    return;
+  }
+
+  action.on("click", () => {
+    if (!active) {
+      changeToken();
+      return;
+    }
+
+    utils.confirmDialog({
+      title: "Remove token?",
+      text: "All assistants lose access.",
+      onConfirm: changeToken,
+      confirmButton: "Remove token",
+      cancelButton: "Cancel",
+      confirmButtonClass: "btn-danger",
+      cancelButtonClass: "btn-secondary",
+    });
+  });
+}
+
 function processWebServerConfig() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config/webserver?detailed=true",
-  })
+  globalThis
+    .loadSettings("/webserver")
     .done(data => {
       setConfigValues("webserver", "webserver", data.config.webserver);
+      settingsLoaded();
       if (data.config.webserver.api.app_pwhash.value.length > 0) {
         apppwSet = true;
         $("#existing_apppw_warning").show();
@@ -288,6 +372,8 @@ function processWebServerConfig() {
       } else {
         $("#apppw_clear").hide();
       }
+
+      setupMcp(data.config.webserver.api);
     })
     .fail(data => {
       apiFailure(data);
@@ -354,19 +440,14 @@ $("#apppw_submit").on("click", () => {
   }
 
   // Else: Show confirm dialog
-  $.confirm({
+  utils.confirmDialog({
     text: "Are you sure you want to replace your previous app password? You will need to re-login to continue using the web interface.",
     title: "Confirmation required",
-    confirm: setAppPassword,
-    cancel() {
-      // nothing to do
-    },
+    onConfirm: setAppPassword,
     confirmButton: "Yes, replace password",
     cancelButton: "No, go back",
-    post: true,
     confirmButtonClass: "btn-danger",
     cancelButtonClass: "btn-success",
-    dialogClass: "modal-dialog",
   });
 });
 
@@ -376,15 +457,14 @@ $("#apppw_clear").on("click", () => {
   setAppPassword();
 });
 
+function settingsSaveFailed(response) {
+  apiFailure(response);
+  utils.showAlert("error", "", "Error while applying settings", globalThis.settingsError(response));
+}
+
 function setAppPassword() {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config",
-    type: "PATCH",
-    dataType: "json",
-    processData: false,
-    data: JSON.stringify({ config: { webserver: { api: { app_pwhash: apppwhash } } } }),
-    contentType: "application/json; charset=utf-8",
-  })
+  globalThis
+    .patchSettings({ webserver: { api: { app_pwhash: apppwhash } } })
     .done(() => {
       $("#modal-apppw").modal("hide");
       const verb = apppwhash.length > 0 ? "enabled" : "disabled";
@@ -398,9 +478,7 @@ function setAppPassword() {
       );
       location.reload();
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .fail(settingsSaveFailed);
 }
 
 // Remove class "password_background" from the password input field with ID
@@ -430,14 +508,8 @@ $("#totp_code").on("keyup", function () {
 });
 
 function setTOTPSecret(secret) {
-  $.ajax({
-    url: document.body.dataset.apiurl + "/config",
-    type: "PATCH",
-    dataType: "json",
-    processData: false,
-    data: JSON.stringify({ config: { webserver: { api: { totp_secret: secret } } } }),
-    contentType: "application/json; charset=utf-8",
-  })
+  globalThis
+    .patchSettings({ webserver: { api: { totp_secret: secret } } })
     .done(() => {
       $("#button-enable-totp").addClass("d-none");
       $("#button-disable-totp").removeClass("d-none");
@@ -451,9 +523,7 @@ function setTOTPSecret(secret) {
       );
       location.reload();
     })
-    .fail(data => {
-      apiFailure(data);
-    });
+    .fail(settingsSaveFailed);
 }
 
 $("#totp_submit").on("click", () => {
@@ -461,22 +531,19 @@ $("#totp_submit").on("click", () => {
   setTOTPSecret(TOTPdata.secret);
 });
 
-$("#button-disable-totp").confirm({
-  text: "Are you sure you want to disable 2FA authentication on your Pi-hole?",
-  title: "Confirmation required",
-  confirm() {
-    // Disable TOTP
-    setTOTPSecret("");
-  },
-  cancel() {
-    // nothing to do
-  },
-  confirmButton: "Yes, disable 2FA",
-  cancelButton: "No, keep 2FA enabled",
-  post: true,
-  confirmButtonClass: "btn-danger",
-  cancelButtonClass: "btn-success",
-  dialogClass: "modal-dialog",
+$("#button-disable-totp").on("click", () => {
+  utils.confirmDialog({
+    text: "Are you sure you want to disable 2FA authentication on your Pi-hole?",
+    title: "Confirmation required",
+    onConfirm() {
+      // Disable TOTP
+      setTOTPSecret("");
+    },
+    confirmButton: "Yes, disable 2FA",
+    cancelButton: "No, keep 2FA enabled",
+    confirmButtonClass: "btn-danger",
+    cancelButtonClass: "btn-success",
+  });
 });
 
 $(() => {

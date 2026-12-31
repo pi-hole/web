@@ -259,7 +259,8 @@ PageTitle = "DNS Settings"
                                 <p>Enabling Conditional Forwarding will also forward all hostnames (i.e., non-FQDNs) to the router
                                     when "Never forward non-FQDNs" is <em>not</em> enabled.</p>
                                 <p>The following list contains all reverse servers you want to add.</p>
-                                <textarea class="form-control field-sizing-content revServers" id="dns.revServers" data-key="dns.revServers" placeholder="Enter reverse DNS servers, one per line"></textarea>
+                                <!-- The table saves its own changes independently of Save & Apply. -->
+                                <textarea class="form-control field-sizing-content revServers" id="dns.revServers" placeholder="Enter reverse DNS servers, one per line"></textarea>
 
                                 <table id="revServers-table" class="table table-striped table-bordered" width="100%">
                                     <thead>

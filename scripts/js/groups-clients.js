@@ -135,10 +135,8 @@ function initTable() {
       // Hide buttons if all clients were deleted
       const hasRows = this.api().rows({ filter: "applied" }).data().length > 0;
       $(".datatable-bt").css("visibility", hasRows ? "visible" : "hidden");
-
-      $('button[id^="deleteClient_"]').on("click", deleteClient);
     },
-    rowCallback(row, data) {
+    createdRow(row, data) {
       const dataId = utils.hexEncode(data.client);
       $(row).attr("data-id", dataId);
       const tooltip =
@@ -229,7 +227,7 @@ function initTable() {
         '">' +
         '<span class="far fa-trash-alt"></span>' +
         "</button>";
-      $("td:eq(4)", row).html(button);
+      $("td:eq(4)", row).html(button).find("button").on("click", deleteClient);
     },
     select: {
       style: "multi",
@@ -331,6 +329,8 @@ function initTable() {
     table.order([[0, "asc"]]).draw();
     $("#resetButton").addClass("d-none");
   });
+
+  return table;
 }
 
 // Remove 'bnt-group' class from container, to avoid grouping

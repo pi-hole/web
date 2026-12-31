@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license.  */
 
-/* global explainDnsQuery:false, moment:false, utils:false, REFRESH_INTERVAL:false */
+/* global apiFailure:false, explainDnsQuery:false, moment:false, utils:false, REFRESH_INTERVAL:false */
 
 "use strict";
 
@@ -14,8 +14,8 @@
 let beginningOfTime = null; // seconds since epoch
 // endOfTime should be the end of today (local), in seconds since epoch
 const endOfTime = moment().endOf("day").unix();
-// endOfEpoch to allow live updates to continue beyond end of day
-const endOfEpoch = 2_147_483_647; // Jan 19, 2038, 03:14 in seconds
+// Keep the picker's display defaults out of the API filters. Even a range
+// covering the entire history makes FTL count every matching query.
 let from = null;
 let until = null;
 
@@ -24,6 +24,8 @@ const defaultViewKey = "query-log-default-view";
 
 let table = null;
 let cursor = null;
+let latestRequest;
+const queryError = $('<div class="alert alert-danger" role="alert"></div>');
 const filters = [
   "client_ip",
   "client_name",
@@ -41,8 +43,11 @@ function getDnssecConfig() {
   $.getJSON(document.body.dataset.apiurl + "/config/dns/dnssec", data => {
     doDNSSEC = data.config.dns.dnssec;
 
-    // redraw the table to show the icons when the API call returns
-    $("#all-queries").DataTable().draw();
+    // Redraw the table to show the icons. If the first request is still pending,
+    // its rows are drawn with them anyway.
+    if (doDNSSEC && table.rows().any()) {
+      table.draw(false);
+    }
   });
 }
 
@@ -64,13 +69,6 @@ function initDateRangePicker(data) {
     beginningOfTime = Math.floor(beginningOfTime / 300) * 300;
   }
 
-  // If from/until were not provided via GET, default them
-  // Only use defaults if beginningOfTime is valid
-  if (beginningOfTime !== null) {
-    from ??= beginningOfTime;
-    until ??= endOfTime;
-  }
-
   // If there's no valid data in the database, disable the datepicker
   if (beginningOfTime === null) {
     $("#querytime").prop("disabled", true);
@@ -80,7 +78,7 @@ function initDateRangePicker(data) {
   }
 
   const minDateMoment = moment.unix(beginningOfTime);
-  const maxDateMoment = moment.unix(endOfTime);
+  let maxDateMoment = moment.unix(endOfTime);
   const buildRanges = () => ({
     "Last 10 Minutes": [moment().subtract(10, "minutes"), moment()],
     "Last Hour": [moment().subtract(1, "hours"), moment()],
@@ -101,14 +99,16 @@ function initDateRangePicker(data) {
   });
 
   const querytime = $("#querytime");
+  querytime.prop("disabled", false).removeClass("disabled");
+  $("#querytime-note").empty();
   querytime.daterangepicker(
     {
       timePicker: true,
       timePickerIncrement: 5,
       timePicker24Hour: true,
       locale: { format: dateformat },
-      startDate: moment(from * 1000), // convert to milliseconds since epoch
-      endDate: moment(until * 1000), // convert to milliseconds since epoch
+      startDate: from === null ? minDateMoment : moment.unix(from),
+      endDate: until === null ? maxDateMoment : moment.unix(until),
       ranges: buildRanges(),
       // Don't allow selecting dates outside the database range
       minDate: minDateMoment,
@@ -117,16 +117,17 @@ function initDateRangePicker(data) {
       showDropdowns: true,
       autoUpdateInput: true,
     },
-    (startt, endt) => {
-      // Update global variables
-      // Convert milliseconds (JS) to seconds (API)
-      from = moment(startt).utc().valueOf() / 1000;
-      until = moment(endt).utc().valueOf() / 1000;
+    (start, end, label) => {
+      from = label === "All Time" ? null : start.valueOf() / 1000;
+      until = label === "All Time" ? null : end.valueOf() / 1000;
     }
   );
 
   querytime.on("show.daterangepicker", (_, picker) => {
     // Refresh relative ranges so options like "Last 10 Minutes" are based on now.
+    // A tab can stay open past midnight. Advance the calendar limit as well.
+    maxDateMoment = moment().endOf("day");
+    picker.maxDate = maxDateMoment.clone();
     picker.ranges = buildRanges();
     picker.updateView();
     picker.updateCalendars();
@@ -134,15 +135,38 @@ function initDateRangePicker(data) {
 }
 
 function handleAjaxError(xhr, textStatus) {
-  if (textStatus === "timeout") {
-    alert("The server took too long to send the data.");
-  } else {
-    alert("An unknown error occurred while loading the data.\n" + xhr.responseText);
+  // Ignore the failure of a request that was already replaced by a newer one
+  if (xhr !== latestRequest) {
+    return;
   }
 
-  $("#all-queries_processing").hide();
-  table.clear();
-  table.draw();
+  // Reload the page if the session expired
+  apiFailure(xhr);
+
+  // The next request starts from the newest query again
+  cursor = null;
+
+  let hint = "Click Refresh to try again.";
+  if (xhr.status >= 400 && xhr.status < 500) {
+    // Repeating a rejected request does not help
+    liveMode = false;
+    $("#live").prop("checked", false);
+    hint = "Check the filters and click Refresh.";
+  } else if (liveMode) {
+    utils.setTimer(liveUpdate, 5 * REFRESH_INTERVAL.query_log);
+    hint = "Trying again in a moment.";
+  }
+
+  let message = "Could not update the list.";
+  if (textStatus === "timeout") {
+    message = "The server took too long to respond.";
+  } else if (!table.rows().any()) {
+    message = "Could not load the queries.";
+  }
+
+  // Do not draw the table here, this would repeat the failed request
+  $("#all-queries .dt-empty").text("No data loaded");
+  queryError.text(`${message} ${hint}`).prependTo("#recent-queries > .card-body");
 }
 
 function parseQueryStatus(data) {
@@ -351,17 +375,26 @@ function formatInfo(data) {
   // Parse Query Status
   const dnssec = parseDNSSEC(data);
   const queryStatus = parseQueryStatus(data);
-  const divStart = '<div class="w-auto">';
+
+  // Helper to format detail blocks
+  const addDetail = (title, value) => {
+    let item = "<div>";
+    if (title !== "") {
+      item += `<span class="text-secondary me-2">${title}:</span>`;
+    }
+
+    return item + `${value}</div>`;
+  };
+
+  // Always show query type
+  const queryTypeInfo = addDetail("Query type", utils.escapeHtml(data.type));
+
   let statusInfo = "";
   if (queryStatus.colorClass !== false) {
-    statusInfo =
-      divStart +
-      "Query Status:&nbsp;&nbsp;" +
-      '<strong><span class="' +
-      queryStatus.colorClass +
-      '">' +
-      queryStatus.fieldtext +
-      "</span></strong></div>";
+    statusInfo = addDetail(
+      "Status",
+      `<strong class="${queryStatus.colorClass}">${queryStatus.fieldtext}</strong>`
+    );
   }
 
   let listInfo = "";
@@ -371,28 +404,24 @@ function formatInfo(data) {
       data.domain !== "hidden"
         ? `, <a href="search?domain=${encodeURIComponent(queryStatus.isCNAME ? data.cname : data.domain)}" target="_blank">search lists</a>`
         : "";
-    listInfo = `${divStart}Query was ${queryStatus.matchText}${searchLink}</div>`;
+    listInfo = addDetail("", `Query was ${queryStatus.matchText}${searchLink}`);
   }
 
   let cnameInfo = "";
   if (queryStatus.isCNAME) {
-    cnameInfo =
-      divStart +
-      "Query was blocked during CNAME inspection of&nbsp;&nbsp;" +
-      utils.escapeHtml(data.cname) +
-      "</div>";
+    cnameInfo = addDetail(
+      "",
+      `Query was blocked during CNAME inspection of ${utils.escapeHtml(data.cname)}`
+    );
   }
 
   // Show TTL if applicable
   let ttlInfo = "";
   if (data.ttl > 0) {
-    ttlInfo =
-      divStart +
-      "Time-to-live (TTL):&nbsp;&nbsp;" +
-      moment.duration(data.ttl, "s").humanize() +
-      " (" +
-      data.ttl +
-      "s)</div>";
+    ttlInfo = addDetail(
+      "Time-to-live (TTL)",
+      moment.duration(data.ttl, "s").humanize() + ` (${data.ttl}s)`
+    );
   }
 
   // Show client information, show hostname only if available
@@ -400,51 +429,50 @@ function formatInfo(data) {
     data.client.name !== null && data.client.name.length > 0
       ? utils.escapeHtml(data.client.name) + " (" + utils.escapeHtml(data.client.ip) + ")"
       : utils.escapeHtml(data.client.ip);
-  const clientInfo = divStart + "Client:&nbsp;&nbsp;<strong>" + ipInfo + "</strong></div>";
+  const clientInfo = addDetail("Client", "<strong>" + ipInfo + "</strong>");
 
   // Show DNSSEC status if applicable
   let dnssecInfo = "";
   if (dnssec.color !== "") {
-    dnssecInfo =
-      divStart +
-      'DNSSEC status:&nbsp;&nbsp;<strong><span class="' +
-      dnssec.color +
-      '">' +
-      dnssec.text +
-      "</span></strong></div>";
+    dnssecInfo = addDetail(
+      "DNSSEC status",
+      `<strong class="${dnssec.color}">${dnssec.text}</strong>`
+    );
   }
 
   // Show long-term database information if applicable
   let dbInfo = "";
   if (data.dbid !== false) {
-    dbInfo = divStart + "Database ID:&nbsp;&nbsp;" + data.id + "</div>";
+    dbInfo = addDetail("Database ID", data.id);
   }
 
-  // Always show reply info, add reply delay if applicable
+  // Always show reply info. Add reply time if applicable
   let replyInfo = "";
+  const replyTime = " (" + formatReplyTime(data.reply.time, "display") + ")";
   replyInfo =
     data.reply.type !== "UNKNOWN"
-      ? divStart + `Reply:&nbsp;&nbsp;${utils.escapeHtml(data.reply.type)}</div>`
-      : divStart + "Reply:&nbsp;&nbsp;No reply received</div>";
+      ? addDetail("Reply", utils.escapeHtml(data.reply.type) + replyTime)
+      : addDetail("Reply", "No reply received");
 
   // Show extended DNS error if applicable
   let edeInfo = "";
   if (data.ede !== null && data.ede.text !== null) {
-    edeInfo = divStart + "Extended DNS error:&nbsp;&nbsp;<strong";
+    let edeClass = "";
     if (dnssec.color !== "") {
-      edeInfo += ' class="' + dnssec.color + '"';
+      edeClass = ' class="' + dnssec.color + '"';
     }
 
-    edeInfo += ">" + utils.escapeHtml(data.ede.text) + "</strong></div>";
+    edeInfo += addDetail(
+      "Extended DNS error",
+      `<strong${edeClass}>${utils.escapeHtml(data.ede.text)}</strong>`
+    );
   }
 
   // Compile extra info for displaying
   return (
-    '<div class="row">' +
-    divStart +
-    "Query received on:&nbsp;&nbsp;" +
-    moment.unix(data.time).format("Y-MM-DD HH:mm:ss.SSS z") +
-    "</div>" +
+    '<div class="d-sm-flex flex-wrap column-gap-4 row-gap-1">' +
+    addDetail("Received on", moment.unix(data.time).format("Y-MM-DD HH:mm:ss.SSS z")) +
+    queryTypeInfo +
     clientInfo +
     dnssecInfo +
     edeInfo +
@@ -516,45 +544,21 @@ function applyQueryView(upstream) {
   refreshTable();
 }
 
-function filterOn(param, dict) {
-  if (!Object.hasOwn(dict, param)) {
-    return false;
-  }
-
-  const typ = typeof dict[param];
-  return typ === "number" || (typ === "string" && dict[param].length > 0);
-}
-
 function getAPIURL(queryFilters) {
-  let apiurl = document.body.dataset.apiurl + "/queries?";
-  for (const [key, filter] of Object.entries(queryFilters)) {
-    if (!filterOn(key, queryFilters)) {
-      continue;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(queryFilters)) {
+    if (value !== null && value !== "") {
+      params.set(key, value);
     }
-
-    if (!apiurl.endsWith("?")) {
-      apiurl += "&";
-    }
-
-    apiurl += `${key}=${encodeURIComponent(filter)}`;
-  }
-
-  // Omit from/until filtering if we cannot reach these times. This will speed
-  // up the database lookups notably on slow devices. The API accepts timestamps
-  // in seconds since epoch
-  if (from > beginningOfTime) {
-    apiurl += "&from=" + from;
-  }
-
-  if (until > beginningOfTime && until < endOfTime) {
-    apiurl += "&until=" + until;
   }
 
   if ($("#disk").prop("checked")) {
-    apiurl += "&disk=true";
+    params.set("disk", "true");
   }
 
-  return apiurl;
+  // A bookmark with the same filters in a different order should keep its page.
+  params.sort();
+  return document.body.dataset.apiurl + "/queries?" + params.toString();
 }
 
 let liveMode = false;
@@ -562,8 +566,17 @@ const expandedRows = new Set();
 $("#live").prop("checked", liveMode);
 $("#live").on("click", function () {
   liveMode = $(this).prop("checked");
-  until = endOfEpoch; // allow live updates to continue indefinitely
-  liveUpdate();
+  if (liveMode) {
+    // Live updates have no upper time limit, show this in the date picker, too
+    until = null;
+    const picker = $("#querytime").data("daterangepicker");
+    if (picker) {
+      picker.maxDate = moment().endOf("day");
+      picker.setEndDate(picker.maxDate);
+    }
+
+    liveUpdate();
+  }
 });
 
 function liveUpdate() {
@@ -612,6 +625,9 @@ $(() => {
   table = $("#all-queries").DataTable({
     ajax: {
       url: apiURL,
+      beforeSend(xhr) {
+        latestRequest = xhr;
+      },
       error: handleAjaxError,
       dataSrc: "queries",
       data(d) {
@@ -635,18 +651,21 @@ $(() => {
         return d;
       },
     },
+    responsive: {
+      details: false,
+    },
     serverSide: true,
     dom:
       "<'row'<'col-sm-4'l><'col-sm-8'p>>" +
-      "<'row'<'col-sm-12'<'table-responsive'tr>>>" +
+      "<'row'<'col-sm-12'tr>>" +
       "<'row'<'col-sm-5'i><'col-sm-7'p>>",
-    autoWidth: false,
     processing: false,
     order: [[0, "desc"]],
     columns: [
       {
         data: "time",
-        width: "10%",
+        responsivePriority: 1,
+        className: "dt-left",
         render(data, type) {
           if (type === "display") {
             return moment.unix(data).format("Y-MM-DD [<br class='d-xl-none'>]HH:mm:ss z");
@@ -656,12 +675,12 @@ $(() => {
         },
         searchable: false,
       },
-      { data: "status", width: "1%", searchable: false },
-      { data: "type", width: "1%", searchable: false },
-      { data: "domain", width: "45%" },
-      { data: "client.ip", width: "29%", type: "ip-address" },
-      { data: "reply.time", width: "4%", render: formatReplyTime, searchable: false },
-      { data: null, width: "10%", sortable: false, searchable: false },
+      { data: "status", responsivePriority: 1, searchable: false },
+      { data: "type", responsivePriority: 10, searchable: false },
+      { data: "domain", className: "all" },
+      { data: "client.ip", responsivePriority: 1, type: "ip-address" },
+      { data: "reply.time", render: formatReplyTime, searchable: false },
+      { data: null, className: "all dt-center", sortable: false, searchable: false },
     ],
     lengthMenu: [
       [10, 25, 50, 100, 500, 1000],
@@ -747,6 +766,8 @@ $(() => {
       }
     },
     drawCallback() {
+      queryError.detach();
+
       // Re-open details rows that were expanded before the table was redrawn
       if (expandedRows.size === 0) {
         return;
@@ -779,13 +800,13 @@ $(() => {
 
           // Replace footer text with input field for searchable columns
           const input = document.createElement("input");
-          input.classList.add("form-control", "form-control-sm", "w-auto");
+          input.classList.add("form-control", "form-control-sm");
           input.placeholder = this.footer().textContent;
           this.footer().replaceChildren(input);
 
           // Event listener for user input
-          input.addEventListener("keyup", () => {
-            if (this.search() !== this.value) {
+          input.addEventListener("input", () => {
+            if (this.search() !== input.value) {
               this.search(input.value).draw();
             }
           });
@@ -809,15 +830,14 @@ $(() => {
     }
 
     const tr = button.parents("tr");
-    const allowButton = button[0].classList.contains("text-green");
-    const denyButton = button[0].classList.contains("text-red");
+    const allowButton = button[0].classList.contains("btn-whitelist");
+    const denyButton = button[0].classList.contains("btn-blacklist");
     const data = table.row(tr).data();
     if (denyButton) {
       utils.addFromQueryLog(data.domain, "deny");
     } else if (allowButton) {
       utils.addFromQueryLog(data.domain, "allow");
     }
-    // else: no (colorful) button, so nothing to do
 
     // Prevent tr click even tto be triggered for row from opening/closing
     event.stopPropagation();
@@ -872,9 +892,6 @@ $(() => {
 function refreshTable(resetPage = true) {
   // Set cursor to NULL so we pick up newer queries
   cursor = null;
-
-  // Clear table
-  table.clear();
 
   // Source data from API
   const activeFilters = parseFilters();
