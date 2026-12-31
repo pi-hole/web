@@ -36,31 +36,19 @@ function secondsTimeSpanToHMS(seconds) {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-// The state a running countdown belongs to, so that a state change stops the
-// countdown left behind instead of letting both run at once
-let countDownState = null;
+let countDownTimer;
 
 function piholeChanged(blocking, timer = null) {
   const status = $("#status");
   const ena = $("#pihole-enable");
   const dis = $("#pihole-disable");
-  const enaT = $("#enableTimer");
 
-  if (timer !== null && Number(timer) > 0) {
-    enaT.text(Date.now() + Number(timer) * 1000);
-    if (countDownState !== blocking) {
-      // The countdown moved to the other state, so clear what it left behind
-      $("#enableCountdown, #disableCountdown").text("");
-    }
-
-    countDownState = blocking;
-    setTimeout(() => countDown(blocking), 100);
-  } else {
-    // No timer is pending. Drop the target of an earlier one so that a
-    // countdown still running stops instead of counting towards a stale time
-    enaT.text("");
-    countDownState = null;
+  // Every status update replaces the countdown of the previous one
+  clearTimeout(countDownTimer);
+  if (timer === null) {
     $("#enableCountdown, #disableCountdown").text("");
+  } else {
+    countDownTimer = setTimeout(countDown, 0, blocking, Date.now() + timer * 1000);
   }
 
   switch (blocking) {
@@ -99,41 +87,23 @@ function piholeChanged(blocking, timer = null) {
   }
 }
 
-// Called without an argument (on page load) the countdown adopts whichever
-// state is pending
-function countDown(blocking = countDownState) {
-  // A timer counts towards the state blocking is about to flip into: a timed
-  // "disable" counts towards blocking being enabled again, while a timed
-  // "enable" (as set by `pihole enable <time>`) counts towards it being
-  // disabled again. Each state counts down on the item it shows.
-  const enabling = blocking !== "enabled";
-  const counter = enabling ? $("#enableCountdown") : $("#disableCountdown");
+// A timed "disable" counts down on "Enable Blocking", a timed "enable" (as set
+// by `pihole enable <time>`) on "Disable Blocking"
+function countDown(blocking, target) {
+  const seconds = Math.ceil((target - Date.now()) / 1000);
+  const running = seconds > 0;
+  const time = secondsTimeSpanToHMS(seconds);
 
-  //Stop and remove timer when the state changed before the timer ran out
-  const enaT = $("#enableTimer");
-  if (countDownState !== blocking || enaT.text() === "") {
-    counter.text("");
-    return;
-  }
+  $("#enableCountdown").text(running && blocking === "disabled" ? ` (${time})` : "");
+  // "Disable Blocking" already carries the arrow of its submenu, so its
+  // countdown goes on a line of its own rather than behind the label
+  $("#disableCountdown").text(running && blocking === "enabled" ? `${time} remaining` : "");
 
-  const target = new Date(Math.trunc(Number(enaT.text())));
-  const seconds = Math.round((target.getTime() - Date.now()) / 1000);
-
-  if (seconds > 0) {
-    setTimeout(() => countDown(blocking), 1000);
-    // "Disable Blocking" already carries the arrow of its submenu, so its
-    // countdown goes on a line of its own rather than behind the label
-    counter.text(
-      enabling
-        ? " (" + secondsTimeSpanToHMS(seconds) + ")"
-        : secondsTimeSpanToHMS(seconds) + " remaining"
-    );
+  if (running) {
+    countDownTimer = setTimeout(countDown, 1000, blocking, target);
   } else {
-    counter.text("");
-    piholeChanged(enabling ? "enabled" : "disabled", null);
-    if (localStorage) {
-      localStorage.removeItem("countDownTarget");
-    }
+    // Another client may have changed the timer, so ask FTL for the new state
+    utils.setTimer(checkBlocking, 200);
   }
 }
 
@@ -635,13 +605,6 @@ $(() => {
     updateInfo();
   }
 
-  const enaT = $("#enableTimer");
-  const target = new Date(Math.trunc(Number(enaT.text())));
-  const seconds = Math.round((target.getTime() - Date.now()) / 1000);
-  if (seconds > 0) {
-    setTimeout(countDown, 100);
-  }
-
   if (!testCookies() && $("#cookieInfo").length > 0) {
     $("#cookieInfo").removeClass("d-none");
   }
@@ -657,7 +620,6 @@ $(() => {
 // Handle Enable/Disable
 $("#pihole-enable").on("click", e => {
   e.preventDefault();
-  localStorage.removeItem("countDownTarget");
   piholeChange("enable", "");
 });
 $("#pihole-disable-indefinitely").on("click", e => {
