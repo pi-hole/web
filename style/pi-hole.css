@@ -2405,3 +2405,129 @@ border-top=1px + padding-top=6px + padding-bottom=6px + border-bottom=1px
   font-size: 1rem;
   line-height: 1;
 }
+
+/* Dial of the blocking timer */
+#blocking-list:not(:empty) {
+  margin-bottom: 1rem;
+}
+
+.blocking-dial {
+  position: relative;
+  width: 100%;
+  max-width: 300px;
+  margin: 1.5rem auto 1rem;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+}
+
+.blocking-dial.dial-turning {
+  cursor: grabbing;
+}
+
+.blocking-dial svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.blocking-dial circle {
+  fill: none;
+}
+
+.dial-track,
+.dial-turns,
+.dial-arc {
+  stroke: var(--bs-primary);
+  stroke-width: 14;
+}
+
+.blocking-dial .dial-track {
+  stroke: var(--bs-secondary-bg);
+}
+
+/* Start at the top instead of the right */
+.dial-arc,
+.dial-ticks {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.dial-ticks {
+  stroke: var(--bs-secondary-color);
+  stroke-width: 4;
+  stroke-dasharray: 0.12 0.88;
+  stroke-dashoffset: 0.06;
+  opacity: 0.6;
+}
+
+.dial-ticks.dial-marks {
+  stroke: var(--bs-body-color);
+  stroke-width: 9;
+  stroke-dasharray: 0.04 0.96;
+  stroke-dashoffset: 0.02;
+  opacity: 1;
+}
+
+.blocking-dial .dial-knob circle {
+  fill: var(--bs-body-bg);
+  stroke: var(--bs-primary);
+  stroke-width: 5;
+}
+
+.dial-time {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.dial-time input,
+.dial-time label {
+  pointer-events: auto;
+}
+
+.dial-digits {
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.dial-digits input {
+  width: 2ch;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-size: 2.6rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: right;
+}
+
+.dial-digits input:hover,
+.dial-digits input:focus {
+  border-bottom-color: var(--bs-primary);
+  outline: 0;
+}
+
+.dial-digits span {
+  margin: 0 0.35rem 0 0.15rem;
+}
+
+.dial-unit .btn {
+  --bs-btn-padding-y: 0.1rem;
+  --bs-btn-font-size: 0.75rem;
+}
+
+/* Keep the choices readable in dark themes */
+#blocking-form .btn-outline-primary,
+#blocking-form .btn-outline-secondary {
+  --bs-btn-color: var(--bs-body-color);
+}

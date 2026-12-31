@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license.  */
 
-/* global apiFailure:false, explainDnsQuery:false, moment:false, utils:false, REFRESH_INTERVAL:false */
+/* global apiFailure:false, clientTimerButton:false, explainDnsQuery:false, moment:false, utils:false, REFRESH_INTERVAL:false */
 
 "use strict";
 
@@ -393,7 +393,7 @@ function formatInfo(data) {
   if (queryStatus.colorClass !== false) {
     statusInfo = addDetail(
       "Status",
-      `<strong class="${queryStatus.colorClass}">${queryStatus.fieldtext}</strong>`
+      `<strong class="status-info ${queryStatus.colorClass}">${queryStatus.fieldtext}</strong>`
     );
   }
 
@@ -429,7 +429,7 @@ function formatInfo(data) {
     data.client.name !== null && data.client.name.length > 0
       ? utils.escapeHtml(data.client.name) + " (" + utils.escapeHtml(data.client.ip) + ")"
       : utils.escapeHtml(data.client.ip);
-  const clientInfo = addDetail("Client", "<strong>" + ipInfo + "</strong>");
+  const clientInfo = addDetail("Client", '<strong class="client-info">' + ipInfo + "</strong>");
 
   // Show DNSSEC status if applicable
   let dnssecInfo = "";
@@ -469,22 +469,38 @@ function formatInfo(data) {
   }
 
   // Compile extra info for displaying
-  return (
+  const info = $(
     '<div class="d-sm-flex flex-wrap column-gap-4 row-gap-1">' +
-    addDetail("Received on", moment.unix(data.time).format("Y-MM-DD HH:mm:ss.SSS z")) +
-    queryTypeInfo +
-    clientInfo +
-    dnssecInfo +
-    edeInfo +
-    statusInfo +
-    cnameInfo +
-    listInfo +
-    ttlInfo +
-    replyInfo +
-    dbInfo +
-    '<div class="w-100 mt-2"><button type="button" class="btn btn-sm btn-outline-primary explain-query">Explain this query</button></div>' +
-    "</div>"
+      addDetail("Received on", moment.unix(data.time).format("Y-MM-DD HH:mm:ss.SSS z")) +
+      queryTypeInfo +
+      clientInfo +
+      dnssecInfo +
+      edeInfo +
+      statusInfo +
+      cnameInfo +
+      listInfo +
+      ttlInfo +
+      replyInfo +
+      dbInfo +
+      '<div class="w-100 mt-2"><button type="button" class="btn btn-sm btn-outline-primary explain-query">Explain this query</button></div>' +
+      "</div>"
   );
+
+  // Hidden clients cannot be targeted
+  if (data.client.ip !== "0.0.0.0" && data.client.ip !== "::") {
+    const button = clientTimerButton(data.client.ip, data.client.name);
+    button.append(" Blocking timer");
+    info.find(".client-info").after(button);
+
+    // Only offered where the query can be allowed permanently, too
+    if (queryStatus.blocked && queryStatus.buttontext && data.domain !== "hidden") {
+      const allow = clientTimerButton(data.client.ip, data.client.name, data.domain);
+      allow.append(" Allow for this client");
+      info.find(".status-info").after(allow);
+    }
+  }
+
+  return info;
 }
 
 function setSelectSuggestions(name, value, suggestions) {

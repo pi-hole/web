@@ -95,28 +95,28 @@
                     <!-- Enable/Disable Blocking -->
                     <li id="pihole-disable" class="nav-item menu-dns">
                         <a href="#" class="nav-link">
-                            <i class="nav-icon fa fa-fw fa-stop"></i> <p>Disable Blocking&nbsp;&nbsp;&nbsp;<span id="flip-status-disable"></span>
+                            <i class="nav-icon fa fa-fw fa-stop"></i> <p>Disable Blocking
                             <small id="disableCountdown" class="d-block"></small>
                             <i class="nav-arrow fa fa-angle-left"></i></p>
                         </a>
                         <ul class="nav nav-treeview">
                             <li class="nav-item">
-                                <a href="#" id="pihole-disable-indefinitely" class="nav-link">
+                                <a href="#" id="pihole-disable-indefinitely" data-seconds="0" class="nav-link">
                                     <i class="nav-icon fa fa-fw fa-infinity"></i> <p>Indefinitely</p>
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a href="#" id="pihole-disable-10s" class="nav-link">
+                                <a href="#" id="pihole-disable-10s" data-seconds="10" class="nav-link">
                                     <i class="nav-icon fa fa-fw fa-clock"></i> <p>For 10 seconds</p>
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a href="#" id="pihole-disable-30s" class="nav-link">
+                                <a href="#" id="pihole-disable-30s" data-seconds="30" class="nav-link">
                                     <i class="nav-icon fa fa-fw fa-clock"></i> <p>For 30 seconds</p>
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a href="#" id="pihole-disable-5m" class="nav-link">
+                                <a href="#" id="pihole-disable-5m" data-seconds="300" class="nav-link">
                                     <i class="nav-icon fa fa-fw fas fa-clock"></i> <p>For 5 minutes</p>
                                 </a>
                             </li>
@@ -126,14 +126,17 @@
                                 </a>
                             </li>
                         </ul>
-                        <!-- <a href="#" id="flip-status"><i class="fa fa-stop"></i> <span>Disable</span></a> -->
                     </li>
                     <li id="pihole-enable" class="nav-item menu-dns" style="display: none;">
                         <a href="#" class="nav-link">
                             <i class="nav-icon fa fa-fw fa-play"></i>
-                            <p id="enableLabel">Enable Blocking<span id="enableCountdown"></span>&nbsp;&nbsp;&nbsp;
-                                <span id="flip-status-enable"></span>
-                            </p>
+                            <p id="enableLabel">Enable Blocking<span id="enableCountdown"></span></p>
+                        </a>
+                    </li>
+                    <li id="blocking-timers" class="nav-item menu-dns" hidden>
+                        <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#customDisableModal">
+                            <i class="nav-icon fa fa-fw fa-clock"></i>
+                            <p>Blocking timers <span class="nav-badge badge text-bg-primary float-end" id="blocking-count"></span></p>
                         </a>
                     </li>
                     <li class="nav-header text-uppercase">System</li>

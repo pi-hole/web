@@ -1083,11 +1083,6 @@ table.table-bordered.dataTable td {
   bottom: 0.45em;
 }
 
-#pihole-disable a p:has(span:empty),
-#pihole-enable a p:has(span:empty) {
-  margin-right: -10px;
-}
-
 .menu-icon {
   margin-right: 0;
 }

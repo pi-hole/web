@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, groups:false, apiFailure:false, updateFtlInfo:false, getGroups:false, processGroupResult:false, delGroupItems:false */
+/* global clientTimerButton:false, utils:false, groups:false, apiFailure:false, updateFtlInfo:false, getGroups:false, processGroupResult:false, delGroupItems:false */
 /* exported initTable */
 
 "use strict";
@@ -165,7 +165,9 @@ function initTable() {
           "</code>";
       }
 
-      $("td:eq(1)", row).html(ipName);
+      $("td:eq(1)", row)
+        .html(ipName)
+        .prepend(clientTimerButton(data.client, data.name || data.comment));
 
       $("td:eq(2)", row).html('<input id="comment_' + dataId + '" class="form-control">');
       const commentEl = $("#comment_" + dataId, row);
