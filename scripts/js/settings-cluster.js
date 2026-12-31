@@ -12,7 +12,9 @@
 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute("content");
 const apiUrl = document.body.dataset.apiurl;
 
-let refreshTimer = null;
+const refreshInterval = 5000;
+// ETag of the cluster settings shown on the page
+let clusterTag = null;
 let scanned = false;
 
 // The API's own message, plus its hint where it gives one
@@ -34,6 +36,13 @@ async function api(path, options = {}, action = null) {
       ...options,
       headers: { "X-CSRF-TOKEN": csrfToken, ...options.headers },
     });
+    if (response.ok) {
+      if (path === "/config/cluster") {
+        clusterTag = response.headers.get("ETag");
+      }
+
+      return await response.json();
+    }
   } catch {
     if (action !== null) {
       utils.showAlert("error", "", action, "This Pi-hole could not be reached");
@@ -42,25 +51,29 @@ async function api(path, options = {}, action = null) {
     return null;
   }
 
-  if (response.ok) {
-    return response.json();
-  }
-
   // An expired session goes back to the login page
   apiFailure(response);
   if (action !== null && response.status !== 401) {
-    utils.showAlert("error", "", action, errorText(await response.text()));
+    const text =
+      response.status === 412
+        ? "Settings were changed elsewhere. Please try again."
+        : errorText(await response.text());
+    utils.showAlert("error", "", action, text);
   }
 
   return null;
 }
 
 function patchConfig(body, action) {
+  // Some proxies remove the ETag, the settings are then saved unconditionally
   return api(
-    "/config",
+    clusterTag ? "/config/cluster" : "/config",
     {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(clusterTag && { "If-Match": clusterTag }),
+      },
       body: JSON.stringify({ config: body }),
     },
     action
@@ -313,6 +326,7 @@ function linkState(a, b) {
 const nodeKey = entry => entry.url ?? "self";
 let selectedNode = null;
 let lastRender = null;
+let lastTopology = null;
 
 function renderTopology(list) {
   const svg = document.querySelector("#cluster-topology");
@@ -436,11 +450,18 @@ function renderTopology(list) {
 
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("height", height);
-  // Redrawn on every poll, so keyboard focus is carried over
+
+  // Keep the focused node and its running animations on unchanged polls.
+  const topology = parts.join("\n");
+  if (topology === lastTopology) {
+    return;
+  }
+
   const focused = svg.contains(document.activeElement) ? document.activeElement.dataset.node : null;
-  svg.innerHTML = parts.join("\n");
+  svg.innerHTML = topology;
+  lastTopology = topology;
   if (focused) {
-    svg.querySelector(`[data-node="${CSS.escape(focused)}"]`)?.focus();
+    svg.querySelector(`[data-node="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 }
 
@@ -542,6 +563,8 @@ function setupTopology() {
     }
 
     event.preventDefault();
+    // AdminLTE would also call click(), which SVG groups do not implement.
+    event.stopPropagation();
     pick(event);
   });
   addEventListener("resize", () => lastRender && renderTopology(lastRender[0]));
@@ -672,13 +695,27 @@ async function suggestAddress() {
 function setupControls() {
   const save = document.querySelector("#cluster-save");
   save.addEventListener("click", () => {
+    // A different tab or cluster member may have changed the other setting
+    // since our last poll. Only send fields edited on this page.
+    const cluster = {};
+    const toggle = document.querySelector("#toggle-failover");
+    const field = document.querySelector("#vip-address");
+    if (String(toggle.checked) !== toggle.dataset.saved) {
+      cluster.dhcp = { failover: toggle.checked };
+    }
+
+    const address = field.value.trim();
+    if (address !== field.dataset.saved) {
+      cluster.vip = { address };
+    }
+
+    if (Object.keys(cluster).length === 0) {
+      utils.showAlert("info", "", "No changes to save", "");
+      return;
+    }
+
     save.disabled = true;
-    const failover = document.querySelector("#toggle-failover").checked;
-    const address = document.querySelector("#vip-address").value.trim();
-    patchConfig(
-      { cluster: { dhcp: { failover }, vip: { address } } },
-      "Error while applying settings"
-    )
+    patchConfig({ cluster }, "Error while applying settings")
       .then(answer => {
         if (!answer) {
           return;
@@ -941,7 +978,16 @@ function setupLeave() {
 }
 
 async function refresh() {
-  const [status, config] = await Promise.all([api("/cluster/status"), api("/config/cluster")]);
+  // Finish both reads before scheduling another poll. A late reply must not
+  // replace a newer snapshot, and a stalled read must not stop updates.
+  const next = performance.now() + refreshInterval;
+  const options = { signal: AbortSignal.timeout(2 * refreshInterval) };
+  const [status, config] = await Promise.all([
+    api("/cluster/status", options),
+    api("/config/cluster", options),
+  ]);
+  utils.setTimer(refresh, Math.max(0, next - performance.now()));
+
   const failed = !status || !config;
   document.querySelector("#cluster-error").hidden = !failed;
   if (failed) {
@@ -969,9 +1015,13 @@ async function refresh() {
   document.querySelector("#cluster-not-running-why").textContent =
     settings.members.length === 0 ? "No members are configured." : "See the FTL log for why.";
 
-  const pin = cluster.node.pin;
+  const pin = cluster.node.pin ?? "";
   document.querySelector("#pin-card").hidden = !pin;
-  document.querySelector("#node-pin").textContent = pin ?? "";
+  // Replacing the text clears a fingerprint selected for copying.
+  const fingerprint = document.querySelector("#node-pin");
+  if (fingerprint.textContent !== pin) {
+    fingerprint.textContent = pin;
+  }
 
   const list = members(cluster);
   renderNodes(list, cluster);
@@ -986,6 +1036,4 @@ document.addEventListener("DOMContentLoaded", () => {
   setupControls();
   setupTopology();
   refresh();
-  refreshTimer = setInterval(refresh, 5000);
-  addEventListener("beforeunload", () => clearInterval(refreshTimer));
 });
