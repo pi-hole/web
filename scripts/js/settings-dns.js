@@ -434,6 +434,7 @@ function restoreRecord() {
   // Make sure all highlighted cells are restored
   // Remove "editing" class from the row. The buttons will be shown/hidden via CSS
   row.find(".table-danger").removeClass("table-danger");
+  updateSaveButton(row);
   row.removeClass("editing");
 }
 
@@ -536,6 +537,11 @@ $(document).on("change", "#revServers-table .revserver-chkbox input", function (
   $(this).closest("tr").addClass("editing");
 });
 
+// Allow saving a row only when none of its cells is invalid
+function updateSaveButton(row) {
+  row.find(".saveRevServers").prop("disabled", row.find(".table-danger").length > 0);
+}
+
 // Validate data entered on the table
 // If a cell contains an invalid value, it will be highlighted and the save button will be disabled
 $(document).on("input blur paste", ".revserver-network", function () {
@@ -543,34 +549,34 @@ $(document).on("input blur paste", ".revserver-network", function () {
   if (val && !(utils.validateIPv4(val) || utils.validateIPv6(val))) {
     $(this).addClass("table-danger");
     $(this).attr("title", "Invalid network range");
-    $(this).siblings(".actions").find(".saveRevServers").prop("disabled", true);
   } else {
     $(this).removeClass("table-danger");
     $(this).attr("title", "");
-    $(this).siblings(".actions").find(".saveRevServers").prop("disabled", false);
   }
+
+  updateSaveButton($(this).closest("tr"));
 });
 $(document).on("input blur paste", ".revserver-ip", function () {
   const val = $(this).text().trim();
   if (val && !(utils.validateIPv4WithPort(val) || utils.validateIPv6WithPort(val))) {
     $(this).addClass("table-danger");
     $(this).attr("title", "Invalid server IP");
-    $(this).siblings(".actions").find(".saveRevServers").prop("disabled", true);
   } else {
     $(this).removeClass("table-danger");
     $(this).attr("title", "");
-    $(this).siblings(".actions").find(".saveRevServers").prop("disabled", false);
   }
+
+  updateSaveButton($(this).closest("tr"));
 });
 $(document).on("input blur paste", ".revserver-domain", function () {
   const val = $(this).text().trim();
   if (val && !utils.validateHostname(val)) {
     $(this).addClass("table-danger");
     $(this).attr("title", "Invalid domain");
-    $(this).siblings(".actions").find(".saveRevServers").prop("disabled", true);
   } else {
     $(this).removeClass("table-danger");
     $(this).attr("title", "");
-    $(this).siblings(".actions").find(".saveRevServers").prop("disabled", false);
   }
+
+  updateSaveButton($(this).closest("tr"));
 });
