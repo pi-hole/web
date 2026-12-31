@@ -87,6 +87,40 @@ PageTitle = "Web Interface - API Settings"
             <div class="col-md-12 settings-level-expert d-none">
                 <div class="card card-warning card-outline">
                     <div class="card-header">
+                        <h3 class="card-title" data-configkeys="webserver.api.mcp.tokenHash webserver.api.mcp.blocking webserver.api.mcp.management webserver.api.mcp.config webserver.api.mcp.maintenance">AI assistants (MCP)</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="row gy-3">
+                            <div class="col-lg-6">
+                                <p><strong>Address:</strong> <code id="mcp-url"></code></p>
+                                <button type="button" class="btn" id="mcp-action"></button>
+                                <span class="ms-2" role="status" id="mcp-status"></span>
+                                <p class="help-block mt-2">Assistants with the token can read your queries, lists and settings.</p>
+                            </div>
+                            <div class="col-lg-6 d-none" id="mcp-permissions">
+                                <p><strong>Assistants may change:</strong></p>
+                                <? for _, permission in ipairs({
+                                    { "blocking", "Blocking status and timers" },
+                                    { "management", "Lists, domains, clients and groups" },
+                                    { "config", "DNS, DHCP and resolver settings" },
+                                    { "maintenance", "Gravity, restarts and cleanup" }
+                                }) do ?>
+                                <div class="form-check form-switch">
+                                    <input type="checkbox" class="form-check-input" role="switch" id="webserver.api.mcp.<?=permission[1]?>" data-key="webserver.api.mcp.<?=permission[1]?>">
+                                    <label class="form-check-label" for="webserver.api.mcp.<?=permission[1]?>"><?=permission[2]?></label>
+                                </div>
+                                <? end ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-12 settings-level-expert d-none">
+                <div class="card card-warning card-outline">
+                    <div class="card-header">
                         <h3 class="card-title" data-configkeys="webserver.api.excludeDomains webserver.api.excludeClients">Exclusions</h3>
                     </div>
                     <div class="card-body">
@@ -185,6 +219,26 @@ PageTitle = "Web Interface - API Settings"
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary float-start" data-bs-dismiss="modal">Close</button>
                         <button type="button" id="totp_submit" class="btn btn-secondary" disabled>Enable 2FA</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="modal-mcp" data-bs-backdrop="static" data-bs-keyboard="false" style="display: none;">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h4 class="modal-title">New MCP token</h4>
+                    </div>
+                    <div class="modal-body">
+                        <label for="mcp-token">Copy this token now, it is only shown once</label>
+                        <div class="input-group">
+                            <input id="mcp-token" type="text" class="form-control font-monospace" autocomplete="off" spellcheck="false" readonly>
+                            <button type="button" id="mcp-copy" class="btn btn-secondary">Copy</button>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
                     </div>
                 </div>
             </div>
