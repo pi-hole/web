@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license.  */
 
-/* global apiFailure:false, clientTimerButton:false, moment:false, utils:false, REFRESH_INTERVAL:false */
+/* global apiFailure:false, clientTimerButton:false, explainDnsQuery:false, moment:false, utils:false, REFRESH_INTERVAL:false */
 
 "use strict";
 
@@ -489,6 +489,7 @@ function formatInfo(data) {
       ttlInfo +
       replyInfo +
       dbInfo +
+      '<div class="w-100 mt-2"><button type="button" class="btn btn-sm btn-outline-primary explain-query">Explain this query</button></div>' +
       "</div>"
   );
 
@@ -842,6 +843,16 @@ $(() => {
   // Add event listener for adding domains to the allow-/blocklist
   $("#all-queries tbody").on("click", "button", function (event) {
     const button = $(this);
+    if (button.hasClass("explain-query")) {
+      event.stopPropagation();
+      const query = table.row(button.closest("tr").prev()).data();
+      if (query) {
+        explainDnsQuery(query, parseQueryStatus(query).blocked, $("#disk").prop("checked"));
+      }
+
+      return;
+    }
+
     const tr = button.parents("tr");
     const allowButton = button[0].classList.contains("btn-whitelist");
     const denyButton = button[0].classList.contains("btn-blacklist");

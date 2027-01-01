@@ -43,6 +43,12 @@
                             <i class="nav-icon fa fa-fw fa-file-alt"></i> <p>Query Log</p>
                         </a>
                     </li>
+                    <!-- DNS Insights -->
+                    <li class="nav-item menu-analysis">
+                        <a href="<?=webhome?>dns/insights" class="nav-link<? if scriptname == 'dns/insights' then ?> active<? end ?>">
+                            <i class="nav-icon fa fa-fw fa-chart-column"></i> <p>DNS Insights</p>
+                        </a>
+                    </li>
 
                     <li class="nav-header text-uppercase">Group Management</li>
                     <!-- Group Management -->
