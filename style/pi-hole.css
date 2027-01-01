@@ -2379,6 +2379,10 @@ border-top=1px + padding-top=0.375rem + padding-bottom=0.375rem + border-bottom=
   position: relative;
 }
 
+.table-responsive .ts-hidden-accessible {
+  top: 0;
+}
+
 /* Select2 custom styles to match BS5 colors, instead of using hard-coded colors */
 .select2-container--bootstrap-5.select2-container--focus .select2-selection,
 .select2-container--bootstrap-5.select2-container--open .select2-selection {
