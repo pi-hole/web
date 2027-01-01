@@ -241,6 +241,11 @@ function initTable() {
                 editDomain.call(selectEl);
               });
           }
+
+          // Removing a group with its x leaves the dropdown closed
+          if (!ts.isOpen) {
+            ts.focus();
+          }
         },
         onDropdownClose() {
           // Restore values if the dropdown is closed without clicking the
@@ -250,8 +255,12 @@ function initTable() {
             return;
           }
 
-          ts.setValue(data.groups);
-          $(applyBtn).removeClass("btn-success").prop("disabled", true).off("click");
+          ts.setValue(data.groups, true);
+          // Not marked as busy any more, so enableAll() keeps it disabled
+          $(applyBtn)
+            .removeClass("btn-success disabled-while-busy")
+            .prop("disabled", true)
+            .off("click");
         },
       });
       $(ts.dropdown)
@@ -433,6 +442,21 @@ function deleteDomains(encodedIds) {
   delGroupItems("domain", decodedIds, table);
 }
 
+// Queries carry internationalized names in punycode, so the regex has to as well
+function toPunycode(domain) {
+  if (/^\p{ASCII}*$/u.test(domain)) {
+    return domain;
+  }
+
+  try {
+    const url = new URL(`http://${domain}`);
+    // Leave alone what is more than a host name
+    return url.href === `http://${url.hostname}/` ? url.hostname : domain;
+  } catch {
+    return domain;
+  }
+}
+
 function addDomain() {
   const action = this.id;
   const tabHref = $('a[data-bs-toggle="tab"].active').attr("href");
@@ -467,6 +491,11 @@ function addDomain() {
   domains = domains.filter(el => el !== "");
   const domainStr = JSON.stringify(domains);
 
+  if (kind === "exact" && wildcardChecked && domains.some(domain => /[/:?#@]/u.test(domain))) {
+    utils.showAlert("warning", "", "Warning", "Please enter a domain, not a URL", null);
+    return;
+  }
+
   utils.disableAll();
 
   if (domains.length === 0) {
@@ -484,6 +513,8 @@ function addDomain() {
       if (domain.startsWith("*.")) {
         domains[index] = domain.substr(2);
       }
+
+      domains[index] = toPunycode(domains[index]);
 
       // Transform domain into a wildcard regex
       domains[index] = "(\\.|^)" + domains[index].replaceAll(".", "\\.") + "$";

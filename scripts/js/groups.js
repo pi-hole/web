@@ -241,11 +241,11 @@ function addGroup() {
   // Check if the user wants to add multiple groups (space or newline separated)
   // If so, split the input and store it in an array, however, do not split
   // group names enclosed in quotes
-  let names = utils
-    .escapeHtml($("#new_name"))
-    .val()
-    .match(/(?:[^\s"]+|"[^"]*")+/gu)
-    .map(name => name.replaceAll(/^"|"$/gu, ""));
+  let names = (
+    $("#new_name")
+      .val()
+      .match(/(?:[^\s"]+|"[^"]*")+/gu) ?? []
+  ).map(name => name.replaceAll(/^"|"$/gu, ""));
   // Remove empty elements
   names = names.filter(el => el !== "");
   const groupStr = JSON.stringify(names);

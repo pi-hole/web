@@ -228,10 +228,7 @@ function showAlert(type, icon, title, message, oldToastInstance = null) {
         console.log(data); // eslint-disable-line no-console
         if (data.error !== undefined) {
           alertState.title = escapeHtml(data.error.message);
-
-          if (data.error.hint !== null) {
-            alertState.message = escapeHtml(data.error.hint);
-          }
+          alertState.message = escapeHtml(data.error.hint ?? "");
         }
       } catch {
         // Do nothing
@@ -249,7 +246,7 @@ function showAlert(type, icon, title, message, oldToastInstance = null) {
   const container = getOrCreateToastContainer();
 
   // If an old toast instance is provided and still shown, replace it with a new one, otherwise create a new toast
-  if (oldToastInstance?.isShown()) {
+  if (oldToastInstance?._element && oldToastInstance.isShown()) {
     // Get the old DOM element
     const oldToastElement = oldToastInstance._element;
 
@@ -303,23 +300,15 @@ function datetimeRelative(date) {
 }
 
 function disableAll() {
-  $("input").prop("disabled", true);
-  $("select").prop("disabled", true);
-  $("button").prop("disabled", true);
-  $("textarea").prop("disabled", true);
+  // Mark what is disabled here, so enableAll() leaves everything else as it is
+  $("input, select, button, textarea")
+    .filter(":enabled")
+    .addClass("disabled-while-busy")
+    .prop("disabled", true);
 }
 
 function enableAll() {
-  $("input").prop("disabled", false);
-  $("select").prop("disabled", false);
-  $("button").prop("disabled", false);
-  $("textarea").prop("disabled", false);
-
-  // Enable custom input field only if applicable
-  const ip = $("#select") ? $("#select").val() : null;
-  if (ip !== null && ip !== "custom") {
-    $("#ip-custom").prop("disabled", true);
-  }
+  $(".disabled-while-busy").removeClass("disabled-while-busy").prop("disabled", false);
 }
 
 // Pi-hole IPv4/CIDR validator by DL6ER, see regexr.com/50csh
@@ -485,6 +474,7 @@ function createGroupSelect(selectEl, options = {}) {
     plugins: ["remove_button"],
     create: false,
     placeholder: "none selected",
+    maxOptions: null,
     // Tom Select keeps the placeholder visible on multi-selects by default;
     // hide it once at least one group is selected so the "none selected"
     // hint does not sit below the selected item chips.
@@ -622,7 +612,7 @@ function addFromQueryLog(domain, list) {
 
       let errorMsg = "Timeout or Network Connection Error!";
       if (apiError) {
-        errorMsg = apiError.hint || apiError.message;
+        errorMsg = [apiError.message, apiError.hint].filter(Boolean).join(": ");
       }
 
       enableAll();
@@ -827,23 +817,7 @@ function listsAlert(type, items, data, oldToastInstance) {
   // not all items were processed successfully
   let message = "";
 
-  // Show a list of successful items if there are any
-  if (successLength > 0) {
-    message +=
-      "Successfully added " + successLength + " " + type + (successLength !== 1 ? "s" : "") + ":";
-
-    // Loop over data.processed.success and print "item"
-    for (const item of Object.values(data.processed.success)) {
-      message += "\n- " + item.item;
-    }
-  }
-
-  // Add a line break if there are both successful and failed items
-  if (successLength > 0 && errorsLength > 0) {
-    message += "\n\n";
-  }
-
-  // Show a list of failed items if there are any
+  // Show a list of failed items if there are any, they come first to stay in view
   if (errorsLength > 0) {
     message +=
       "Failed to add " + errorsLength + " " + type + (errorsLength !== 1 ? "s" : "") + ":\n";
@@ -857,6 +831,22 @@ function listsAlert(type, items, data, oldToastInstance) {
       }
 
       message += `\n- ${errorItem.item}: ${error}`;
+    }
+  }
+
+  // Add a line break if there are both successful and failed items
+  if (successLength > 0 && errorsLength > 0) {
+    message += "\n\n";
+  }
+
+  // Show a list of successful items if there are any
+  if (successLength > 0) {
+    message +=
+      "Successfully added " + successLength + " " + type + (successLength !== 1 ? "s" : "") + ":";
+
+    // Loop over data.processed.success and print "item"
+    for (const item of Object.values(data.processed.success)) {
+      message += "\n- " + item.item;
     }
   }
 

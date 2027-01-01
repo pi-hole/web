@@ -31,22 +31,24 @@ function hostsIP(data) {
   return utils.escapeHtml(ip);
 }
 
+function parseCNAME(data) {
+  // Split record in format <cname>,[<cname>,]<target>[,<TTL>]
+  const parts = data.split(",").map(part => part.trim());
+  const ttl = parts.length > 2 && /^\d+$/u.test(parts.at(-1)) ? parts.pop() : "-";
+  const target = parts.pop();
+  return { domain: parts.join(", "), target, ttl };
+}
+
 function CNAMEdomain(data) {
-  // Split record in format <cname>,<target>[,<TTL>]
-  const CNAMEarr = data.split(",");
-  return utils.escapeHtml(CNAMEarr[0].trim());
+  return utils.escapeHtml(parseCNAME(data).domain);
 }
 
 function CNAMEtarget(data) {
-  // Split record in format <cname>,<target>[,<TTL>]
-  const CNAMEarr = data.split(",");
-  return utils.escapeHtml(CNAMEarr[1].trim());
+  return utils.escapeHtml(parseCNAME(data).target);
 }
 
 function CNAMEttl(data) {
-  // Split record in format <cname>,<target>[,<TTL>]
-  const CNAMEarr = data.split(",");
-  return CNAMEarr.length > 2 ? utils.escapeHtml(CNAMEarr[2]) : "-";
+  return utils.escapeHtml(parseCNAME(data).ttl);
 }
 
 function populateDataTable(endpoint) {
@@ -192,7 +194,7 @@ function delHosts(elem) {
       utils.showAlert(
         "error",
         "",
-        "Error while deleting DNS record: <code>" + elem + "</code>",
+        "Error while deleting DNS record: " + elem,
         data.responseText,
         globalThis.toasts.delHosts
       );
@@ -234,7 +236,7 @@ function delCNAME(elem) {
       utils.showAlert(
         "error",
         "",
-        "Error while deleting CNAME record: <code>" + elem + "</code>",
+        "Error while deleting CNAME record: " + elem,
         data.responseText,
         globalThis.toasts.delCNAME
       );

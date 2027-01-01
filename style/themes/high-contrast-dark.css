@@ -618,7 +618,7 @@ table.dataTable .allowed-row td {
 }
 
 td.highlight {
-  background-color: rgba(255, 204, 0, 0.15);
+  --bs-table-bg: rgba(255, 204, 0, 0.15);
 }
 
 .lookatme {

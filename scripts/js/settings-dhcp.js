@@ -11,20 +11,21 @@
 
 let dhcpLeaesTable = null;
 let staticDHCPTable = null;
+let staticLeasesLocked = false;
 globalThis.toasts ??= {};
 
 // DHCP leases tooltips
 // Bootstrap 5 has no jQuery-plugin tooltip delegation, so lazily instantiate
 // tooltips the first time a matching element is hovered/focused - this covers
 // tooltip-triggering elements added dynamically (e.g. DHCP lease row buttons).
-for (const evt of ["mouseenter", "focus"]) {
+for (const evt of ["mouseover", "focusin"]) {
   document.body.addEventListener(
     evt,
     e => {
       const el = e.target.closest ? e.target.closest('[data-bs-toggle="tooltip"]') : null;
       if (el && !bootstrap.Tooltip.getInstance(el)) {
         // eslint-disable-next-line no-new
-        new bootstrap.Tooltip(el, { container: "body" });
+        new bootstrap.Tooltip(el, { container: "body", animation: false });
       }
     },
     { capture: true }
@@ -76,6 +77,12 @@ $(() => {
         render: $.fn.dataTable.render.text(),
       },
     ],
+    preDrawCallback() {
+      // Every draw creates new buttons, so remove the tooltips of the current ones
+      for (const button of document.querySelectorAll("#DHCPLeasesTable tbody button")) {
+        bootstrap.Tooltip.getInstance(button)?.dispose();
+      }
+    },
     drawCallback() {
       $('button[id^="deleteLease_"]').on("click", deleteLease);
 
@@ -100,8 +107,12 @@ $(() => {
         .attr("data-bs-toggle", "tooltip")
         .data("hwaddr", data.hwaddr || "")
         .data("ip", data.ip || "")
-        .data("hostname", data.name || "");
-      $("td:eq(6)", row).empty().append($deleteBtn, " ", $copyBtn);
+        .data("hostname", data.name === "*" ? "" : data.name || "");
+      const $actions = $("td:eq(6)", row).empty().append($deleteBtn);
+      // IPv6 leases have no MAC address a static lease could use
+      if (!staticLeasesLocked && !data.ip.includes(":")) {
+        $actions.append(" ", $copyBtn);
+      }
     },
     select: {
       style: "multi",
@@ -231,6 +242,19 @@ function delLease(ip) {
 
 function fillDHCPhosts(data) {
   $("#dhcp-hosts").val(data.value.join("\n"));
+  if (data.flags.env_var) {
+    // Only show the text, the table and the copy buttons are for editing.
+    // The text stays read-only when enableAll() enables all inputs.
+    staticLeasesLocked = true;
+    $("#dhcp-hosts")
+      .prop({ disabled: true, readOnly: true })
+      .attr("title", "Disabled: Set by environment variable");
+    $("#StaticDHCPTable").hide();
+    $(".copy-to-static").remove();
+    showLineNumbers();
+    return;
+  }
+
   // Trigger input to update the table
   $("#dhcp-hosts").trigger("input");
 }
@@ -332,9 +356,15 @@ function parseStaticDHCPLine(line) {
 $(document).on("click", ".save-static-row", function () {
   const rowIdx = Math.trunc($(this).data("row"));
   const row = $(`tr[data-row="${rowIdx}"]`);
-  const hwaddr = row.find(".static-hwaddr").text().trim();
+  let hwaddr = row.find(".static-hwaddr").text().trim();
   const ipaddr = row.find(".static-ipaddr").text().trim();
   const hostname = row.find(".static-hostname").text().trim();
+
+  // dnsmasq takes a MAC address with dashes for a host name
+  if (utils.validateMAC(hwaddr)) {
+    hwaddr = hwaddr.replaceAll("-", ":");
+    row.find(".static-hwaddr").text(hwaddr);
+  }
 
   // Validate MAC and IP before saving
   const macValid = !hwaddr || utils.validateMAC(hwaddr);
@@ -512,9 +542,7 @@ function renderStaticDHCPTable(focusRow) {
 
     if (parsed === "advanced") {
       tr.addClass("table-warning").append(
-        $("<td></td>").append(
-          $('<em class="text-muted"></em>').text(`Advanced settings present in line ${idx + 1}`)
-        ),
+        $("<td></td>").append($("<em></em>").text(`Advanced settings present in line ${idx + 1}`)),
         "<td></td><td></td>"
       );
     } else {
@@ -615,7 +643,14 @@ $(document).on("click", ".copy-to-static", function () {
   const line = [hwaddr, ip, hostname].filter(Boolean).join(",");
   const textarea = $("#dhcp-hosts");
   const val = textarea.val();
+  // dnsmasq refuses more than one line with the same IP address
+  if (val.split(/[\n,]/u).some(part => part.trim() === ip)) {
+    utils.showAlert("info", "", "Already a static lease", ip, null);
+    return;
+  }
+
   textarea.val(val ? val + "\n" + line : line).trigger("input");
+  utils.showAlert("info", "", "Lease copied", "Click Save & Apply to keep it", null);
 });
 
 // Add line numbers to the textarea for static DHCP hosts

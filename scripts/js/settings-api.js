@@ -13,6 +13,7 @@ let apiSessionsTable = null;
 let ownSessionID = null;
 let deleted = 0;
 let TOTPdata = null;
+let TOTPrequest = null;
 let apppwSet = false;
 
 function renderBool(data, type) {
@@ -36,6 +37,10 @@ $(() => {
       url: document.body.dataset.apiurl + "/auth/sessions",
       type: "GET",
       dataSrc: "sessions",
+      error(xhr) {
+        apiFailure(xhr);
+        $("#APISessionsTable td.dt-empty").text("Sessions could not be loaded");
+      },
     },
     order: [[1, "asc"]],
     columns: [
@@ -288,6 +293,9 @@ $("#mcp-copy").on("click", async () => {
   } catch {
     // The clipboard API may be unavailable over HTTP.
     token.select();
+    if (document.execCommand("copy")) {
+      $("#mcp-copy").text("Copied");
+    }
   }
 });
 
@@ -322,9 +330,7 @@ function setupMcp(api) {
           $("#modal-mcp").modal("show");
         }
       })
-      .fail(data => {
-        apiFailure(data);
-      })
+      .fail(settingsSaveFailed)
       .always(() => {
         action.prop("disabled", false);
       });
@@ -380,8 +386,19 @@ function processWebServerConfig() {
     });
 }
 
+// Every opening gets a new secret, nothing of the previous one may be left
+$("#modal-totp").on("show.bs.modal", () => {
+  TOTPrequest?.abort();
+  TOTPdata = null;
+  $("#totp_code").val("").prop("disabled", false).removeClass("border-success");
+  $("#totp_submit").prop("disabled", true).removeClass("btn-success").addClass("btn-secondary");
+  $("#totp_secret").text("");
+  $("#qrcode").hide();
+  $("#qrcode-spinner").show();
+});
+
 $("#modal-totp").on("shown.bs.modal", () => {
-  $.ajax({
+  TOTPrequest = $.ajax({
     url: document.body.dataset.apiurl + "/auth/totp",
   })
     .done(data => {
@@ -490,14 +507,9 @@ $("#password_code").on("mouseout blur", function () {
   $(this).addClass("password_background");
 });
 
-// Trigger keyup event when pasting into the TOTP code input field
-$("#totp_code").on("paste", event => {
-  $(event.target).trigger("keyup");
-});
-
-$("#totp_code").on("keyup", function () {
+$("#totp_code").on("input", function () {
   const code = $(this).val() === "" ? NaN : Math.trunc($(this).val());
-  if (Number.isFinite(code) && TOTPdata.codes.includes(code)) {
+  if (Number.isFinite(code) && TOTPdata?.codes.includes(code)) {
     $("#totp_code").removeClass("border-danger");
     $("#totp_code").addClass("border-success");
     $("#totp_code").prop("disabled", true);

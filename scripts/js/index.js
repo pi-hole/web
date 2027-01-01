@@ -5,7 +5,7 @@
  *  This file is copyright under the latest version of the EUPL.
  *  Please see LICENSE file for your rights under this license. */
 
-/* global utils:false, Chart:false, apiFailure:false, THEME_COLORS:false, customTooltips:false, ChartDeferred:false, REFRESH_INTERVAL: false, updateQueryFrequency: false, bootstrap: false */
+/* global utils:false, moment:false, Chart:false, apiFailure:false, THEME_COLORS:false, customTooltips:false, ChartDeferred:false, REFRESH_INTERVAL: false, updateQueryFrequency: false, bootstrap: false */
 
 "use strict";
 
@@ -291,8 +291,14 @@ function updateTopList(id, kind, blocked) {
         filter.upstream = blocked ? "blocklist" : "permitted";
       }
 
-      link.href = "queries?" + new URLSearchParams(filter);
       link.textContent = clients ? item.name || item.ip : item.domain || ".";
+      if (clients && item.ip.startsWith("aliasclient-")) {
+        // Queries are stored under the addresses of the grouped clients
+        link.replaceWith(link.textContent);
+      } else {
+        link.href = "queries?" + new URLSearchParams(filter);
+      }
+
       row.cells[1].textContent = item.count.toLocaleString();
       const percent = total ? (100 * item.count) / total : 0;
       row.querySelector("span").textContent = formatShare(percent);
@@ -417,8 +423,10 @@ $(() => {
   $(".zoom-reset").on("click", function () {
     if ($(this).data("sel") === "reset-clients") {
       clientsChart.resetZoom();
+      clientsChart.absMax = null;
     } else {
       timeLineChart.resetZoom();
+      timeLineChart.absMax = null;
     }
 
     // Show the closest info icon to the current chart
@@ -458,6 +466,9 @@ $(() => {
         // Update the top right info icon and reset zoom button depending on the
         // current zoom level
         if (chart.getZoomLevel() === 1) {
+          // Follow the data again
+          chart.resetZoom();
+          chart.absMax = null;
           // Show the closest info icon to the current chart
           $(chart.canvas).parent().parent().parent().find(".zoom-info").show();
           // Hide the reset zoom button
@@ -519,12 +530,9 @@ $(() => {
           },
           callbacks: {
             title(tooltipTitle) {
-              const label = tooltipTitle[0].label;
-              const time = label.match(/(?<hours>\d{1,2}):?(?<minutes>\d{0,2})/u);
-              const h = Math.trunc(Number(time.groups.hours));
-              const m = Math.trunc(Number(time.groups.minutes)) || 0;
-              const from = utils.padNumber(h) + ":" + utils.padNumber(m - 5) + ":00";
-              const to = utils.padNumber(h) + ":" + utils.padNumber(m + 4) + ":59";
+              const time = moment(tooltipTitle[0].parsed.x);
+              const from = time.clone().subtract(5, "minutes").format("HH:mm:ss");
+              const to = time.clone().add(299, "seconds").format("HH:mm:ss");
               return "Queries from " + from + " to " + to;
             },
             label(tooltipLabel) {
@@ -625,12 +633,9 @@ $(() => {
             },
             callbacks: {
               title(tooltipTitle) {
-                const label = tooltipTitle[0].label;
-                const time = label.match(/(?<hours>\d{1,2}):?(?<minutes>\d{0,2})/u);
-                const h = Math.trunc(Number(time.groups.hours));
-                const m = Math.trunc(Number(time.groups.minutes)) || 0;
-                const from = utils.padNumber(h) + ":" + utils.padNumber(m - 5) + ":00";
-                const to = utils.padNumber(h) + ":" + utils.padNumber(m + 4) + ":59";
+                const time = moment(tooltipTitle[0].parsed.x);
+                const from = time.clone().subtract(5, "minutes").format("HH:mm:ss");
+                const to = time.clone().add(299, "seconds").format("HH:mm:ss");
                 return "Client activity from " + from + " to " + to;
               },
               label(tooltipLabel) {

@@ -36,7 +36,8 @@ function updateCachePie(data) {
   }
 
   // Sort data by value, put OTHER always as last
-  const sorted = Object.keys(data).toSorted((a, b) => {
+  // eslint-disable-next-line unicorn/no-array-sort -- toSorted() is missing in Chrome 109
+  const sorted = Object.keys(data).sort((a, b) => {
     if (a === "OTHER") {
       return 1;
     }
@@ -171,9 +172,10 @@ function updateMetrics() {
       // Set metrics
       setMetrics(metrics, "sysinfo-");
 
-      $("#cache-utilization").text(
-        cacheEntries.toLocaleString() + " (" + ((100 * cacheEntries) / cacheSize).toFixed(1) + "%)"
-      );
+      // There is nothing to compare with when the cache is disabled
+      const usage =
+        cacheSize > 0 ? " (" + ((100 * cacheEntries) / cacheSize).toFixed(1) + "%)" : "";
+      $("#cache-utilization").text(cacheEntries.toLocaleString() + usage);
 
       $("div[id^='sysinfo-metrics-overlay']").hide();
     })
@@ -194,6 +196,7 @@ $(".confirm-restartdns").on("click", () => {
         type: "POST",
       }).fail(data => {
         apiFailure(data);
+        utils.showAlert("error", "", "Error while restarting the DNS server", data.responseText);
       });
     },
     confirmButton: "Yes, restart DNS server",
@@ -215,6 +218,7 @@ $(".confirm-flushlogs").on("click", () => {
         type: "POST",
       }).fail(data => {
         apiFailure(data);
+        utils.showAlert("error", "", "Error while flushing the logs", data.responseText);
       });
     },
     confirmButton: "Yes, flush logs",
@@ -236,6 +240,7 @@ $(".confirm-flusharp").on("click", () => {
         type: "POST",
       }).fail(data => {
         apiFailure(data);
+        utils.showAlert("error", "", "Error while flushing the network table", data.responseText);
       });
     },
     confirmButton: "Yes, flush my network table",

@@ -19,7 +19,14 @@ document.addEventListener("DOMContentLoaded", () => {
       "X-CSRF-TOKEN": csrfToken,
     },
   })
-    .then(response => (response.ok ? response.json() : apiFailure(response)))
+    .then(response => {
+      if (!response.ok) {
+        apiFailure(response);
+        throw new Error(response.statusText);
+      }
+
+      return response.json();
+    })
     .then(data => {
       const intl = new Intl.NumberFormat();
       const gateways = extractGateways(data.gateway);
@@ -28,7 +35,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const json = masterInterfacesSorted.map(iface => interfaces[iface]);
 
       renderTreeView(json);
-      expandGatewayInterfaces(gateways);
+    })
+    .catch(() => {
+      document.getElementById("spinner").classList.add("d-none");
+      utils.showAlert("error", "", "Could not load the interfaces", "");
     });
 });
 
@@ -37,15 +47,16 @@ function extractGateways(gateway) {
   const inet = gateway.find(obj => obj.family === "inet");
   // Get first object in gateway that has family == "inet6"
   const inet6 = gateway.find(obj => obj.family === "inet6");
-  // Create a set of the gateways when they are found
+  // Create a set of the interfaces the default routes use
   const gateways = new Set();
 
-  if (inet !== undefined) {
-    gateways.add(inet.gateway);
+  // There is no single interface for a multipath route
+  if (inet?.interface) {
+    gateways.add(inet.interface);
   }
 
-  if (inet6 !== undefined) {
-    gateways.add(inet6.gateway);
+  if (inet6?.interface) {
+    gateways.add(inet6.interface);
   }
 
   return gateways;
@@ -77,7 +88,8 @@ function createInterfaceObject({ iface, gateways, intl, masterInterfaces, interf
   const icon = master === null ? "" : '<span class="child-interface-icon">&nbsp;&rdca;</span> ';
   const obj = {
     text: `${icon + iface.name} - ${status}`,
-    class: gateways.has(iface.name) ? "text-bold" : null,
+    class: gateways.has(iface.name) ? "fw-bold" : null,
+    expanded: gateways.has(iface.name),
     icon: master === null ? "fa fa-network-wired fa-fw" : "",
     nodes: [],
   };
@@ -478,27 +490,19 @@ function addFurtherDetails(obj, iface, intl) {
 }
 
 function sortInterfaces(interfaces, masterInterfaces) {
-  // Sort interfaces based on masterInterfaces. If an item is found in
-  // masterInterfaces, it should be placed after the master interface
-  const ifaces = Object.keys(interfaces);
-  const interfaceList = Object.keys(masterInterfaces);
-  // Create a copy of the master interface list to iterate over so that we can modify the original list while iterating
-  const masterList = [...interfaceList];
-
-  // Add slave interfaces next to master interfaces
-  for (const master of masterList) {
-    if (Array.isArray(masterInterfaces[master])) {
-      for (const slave of masterInterfaces[master]) {
-        ifaces.splice(ifaces.indexOf(slave), 1);
-        interfaceList.splice(interfaceList.indexOf(master) + 1, 0, slave);
-      }
+  // List every interface that is part of another one right after it
+  const members = new Set(Object.values(masterInterfaces).flat());
+  const interfaceList = [];
+  const add = name => {
+    interfaceList.push(name);
+    for (const member of masterInterfaces[name] ?? []) {
+      add(member);
     }
-  }
+  };
 
-  // Add interfaces that are not slaves at the top of the list (in reverse order)
-  for (const iface of ifaces.toReversed()) {
-    if (!interfaceList.includes(iface)) {
-      interfaceList.unshift(iface);
+  for (const name of Object.keys(interfaces)) {
+    if (!members.has(name)) {
+      add(name);
     }
   }
 
@@ -514,41 +518,4 @@ function renderTreeView(json) {
     indent: 1.75,
   });
   document.getElementById("spinner").classList.add("d-none");
-}
-
-function expandGatewayInterfaceDiv(div, gw) {
-  if (!div.textContent.includes(gw)) {
-    return;
-  }
-
-  div.classList.remove("collapsed");
-  const nextDiv = div.nextElementSibling;
-  if (nextDiv) {
-    $(nextDiv).collapse("show");
-  }
-
-  // Change expand icon to collapse icon
-  const icon = div.querySelector("i");
-  if (!icon) {
-    return;
-  }
-
-  icon.classList.remove("fa-angle-right");
-  icon.classList.add("fa-angle-down");
-}
-
-function expandGatewayInterfaces(gateways) {
-  // Expand gateway interfaces by default
-  const tree = document.getElementById("tree");
-  if (!tree) {
-    return;
-  }
-
-  for (const gw of gateways) {
-    // Find all divs containing the gateway name
-    const divs = tree.querySelectorAll("div");
-    for (const div of divs) {
-      expandGatewayInterfaceDiv(div, gw);
-    }
-  }
 }

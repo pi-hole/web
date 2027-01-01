@@ -684,7 +684,7 @@ input[type="password"]::-webkit-caps-lock-indicator {
 }
 
 td.highlight {
-  background-color: rgba(204, 163, 0, 0.33);
+  --bs-table-bg: rgba(204, 163, 0, 0.33);
 }
 
 .pagination {

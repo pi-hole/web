@@ -346,9 +346,9 @@ function createRevServerTable() {
 function addRevServer() {
   const values = [];
   values[0] = $("#enabled-revServers input").prop("checked") ? "true" : "false";
-  values[1] = $("#network-revServers").text();
-  values[2] = $("#ip-revServers").text();
-  values[3] = $("#domain-revServers").text();
+  values[1] = $("#network-revServers").text().trim();
+  values[2] = $("#ip-revServers").text().trim();
+  values[3] = $("#domain-revServers").text().trim();
 
   // Reject empty network range and server IP
   if (values[1] === "" || values[2] === "") {
@@ -381,9 +381,9 @@ function saveRecord() {
   // Get the edited values from each field
   const values = [];
   values[0] = $(".revserver-chkbox input", row).prop("checked") ? "true" : "false";
-  values[1] = $(".revserver-network", row).text();
-  values[2] = $(".revserver-ip", row).text();
-  values[3] = $(".revserver-domain", row).text();
+  values[1] = $(".revserver-network", row).text().trim();
+  values[2] = $(".revserver-ip", row).text().trim();
+  values[3] = $(".revserver-domain", row).text().trim();
 
   // Reject empty network range and server IP
   if (values[1] === "" || values[2] === "") {

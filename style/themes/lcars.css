@@ -773,7 +773,7 @@ table.table-bordered.dataTable td {
 .navbar-text code {
   padding: 0;
   margin: 0;
-  background: none;
+  background: none !important;
   font-family: inherit;
   color: #eda;
 }
@@ -1111,6 +1111,9 @@ table.table-bordered.dataTable td {
 /*** FOOTER ***/
 footer a {
   color: var(--ph-main);
+}
+footer code a {
+  color: #000;
 }
 
 footer a:hover,
@@ -1591,7 +1594,6 @@ table.dataTable {
   animation: flash 1.2s ease-in-out 0.5s;
   transition: all ease-in-out 1s;
   margin: 10px 0 20px;
-  color: #000 !important;
 }
 
 .no-danger-area {
@@ -1926,7 +1928,7 @@ div.dataTables_wrapper div.dataTables_paginate ul.pagination {
 }
 
 td.highlight {
-  background-color: rgba(255, 204, 0, 0.15);
+  --bs-table-bg: rgba(255, 204, 0, 0.15);
 }
 
 /*** small-box ***/
@@ -1939,7 +1941,7 @@ td.highlight {
 }
 
 .small-box > .small-box-footer {
-  color: rgba(0, 0, 0, 0.35);
+  color: #000;
 }
 
 /*** 🖖 ***/
