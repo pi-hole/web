@@ -75,6 +75,9 @@ $.extend($.fn.dataTableExt.oSort, {
       }
     } else if (n.length > 0) {
       // IPV6 (possibly with CIDR)
+      // Split off the CIDR before normalizing, it is not part of the last chunk
+      cidr = a.split("/");
+      n = cidr[0].split(":");
       let count = 0;
       for (i = 0; i < n.length; i++) {
         item = n[i];
@@ -104,8 +107,6 @@ $.extend($.fn.dataTableExt.oSort, {
         }
       }
 
-      cidr = x.split("/");
-      x = cidr[0];
       if (cidr.length === 2) {
         item = cidr[1];
         if (item.length === 1) {
