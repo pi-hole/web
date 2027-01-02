@@ -781,29 +781,98 @@ footer a {
   color: var(--lte-card-variant-color) !important;
 }
 
+/* Dashboard panels in the default themes */
+.page-index:is(.default-auto, .default-light, .default-dark, .default-darker) {
+  .app-content .row {
+    --bs-gutter-x: 1.2rem;
+  }
+
+  .card {
+    --bs-card-border-radius: 0.75rem;
+    --bs-card-spacer-x: 1rem;
+    border-radius: var(--bs-card-border-radius);
+    border-top-width: 1px;
+    border-color: var(--bs-border-color);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  }
+
+  .card-header {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .card-title {
+    font-family: "Source Sans Pro", var(--bs-body-font-family);
+    font-weight: 700;
+    font-size: 1.2rem;
+  }
+
+  .zoom-info {
+    color: var(--bs-secondary-color);
+  }
+
+  .table {
+    margin-bottom: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table-bordered > :not(caption) > * > * {
+    border-inline-width: 0;
+  }
+
+  .table-bordered :is(th, td):nth-child(2) {
+    text-align: right;
+  }
+
+  .table thead {
+    font-size: 0.9rem;
+  }
+
+  .table .progress {
+    border-radius: 0.25rem;
+  }
+
+  .graphs-grid {
+    background-color: rgba(var(--bs-emphasis-color-rgb), 0.075);
+  }
+}
+
 /*** Dashboard ***/
 
 /* Dashboard boxes */
 .small-box {
-  border-radius: 8px;
-  z-index: 0; /* fix the small-box z-index (related to '.small-box .icon') */
+  container-type: inline-size;
+  border-radius: 0.75rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
   overflow: hidden;
+  text-align: left;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
+/* Let the number take priority over the watermark on narrow screens. */
 .small-box .icon {
-  position: absolute;
-  top: auto;
-  bottom: 5px;
-  right: 5px;
+  container-type: inline-size;
+  align-self: center;
+  margin-right: min(5cqi, 1rem);
+  font-size: min(27cqi, 4rem);
+  text-align: right;
   color: rgba(0, 0, 0, 0.15);
-  font-size: 76px;
-  z-index: -1; /* sends the icon behind the text */
+  line-height: 1;
 }
 
-/* Background icons grow on hover, but remain centered */
-.small-box:hover .icon {
-  font-size: 80px; /* keep the same font-size, to avoid shifting the position */
-  transform: scale(1.06);
+.small-box .icon i {
+  font-size: min(100cqi, 1em);
+  width: 1em;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .small-box .icon i {
+    transition: transform 0.2s;
+  }
+  .small-box:hover .icon i {
+    transform: scale(1.06);
+  }
 }
 
 .small-box span {
@@ -815,32 +884,68 @@ footer a {
 }
 
 .small-box p {
-  margin: 0 0 5px;
+  margin: 0 0 0.15rem;
+  font-size: clamp(0.875rem, 6.75cqi, 1rem);
+  font-weight: 600;
 }
 
 .small-box > .inner {
-  padding: 10px 10px 0;
+  padding: 0.75rem 0.25rem 0.75rem min(6cqi, 1rem);
+}
+
+.small-box .inner h3 {
+  margin: 0;
+  font-size: clamp(1.375rem, 14cqi, 2.25rem);
+  font-variant-numeric: tabular-nums;
+}
+
+body:not(.lcars) .small-box h3 {
+  font-family: "Source Sans Pro", var(--bs-body-font-family);
 }
 
 .small-box > .small-box-footer {
+  grid-column: 1 / -1;
   background-color: rgba(0, 0, 0, 0.15);
   text-decoration: none;
-  transition: all 0.5s;
+  text-align: left;
+  font-size: clamp(0.8rem, 6.25cqi, 0.925rem);
+  padding: 0.4rem min(6cqi, 1rem);
+  transition: background-color 0.2s;
 }
 .small-box > .small-box-footer:hover {
   background-color: rgba(0, 0, 0, 0.25);
 }
-
-@media screen and (min-width: 768px) {
-  .small-box > .small-box-footer {
-    text-align: right;
-    padding: 3px;
-  }
+.small-box > .small-box-footer:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
 }
 
 .small-box-footer i {
-  margin: 0 5px;
+  float: right;
+  line-height: inherit;
   font-size: 13px;
+}
+
+/* Fit two boxes on phones with enough space for both footer links. */
+@media (min-width: 360px) and (max-width: 575.98px) {
+  .row > :has(> .small-box) {
+    width: 50%;
+  }
+}
+
+@container (max-width: 13rem) {
+  .small-box .icon {
+    font-size: 19cqi;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .small-box > .inner {
+    padding-block: 0.4rem;
+  }
+  .small-box .inner h3 {
+    font-size: 1.75rem;
+  }
 }
 
 /* Dashboard graphic bar colors */
