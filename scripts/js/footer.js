@@ -41,12 +41,22 @@ let changingBlocking = false;
 
 function showBlocking(data) {
   const { blocking, timer, overrides, allowances } = data;
+  // Only FTL knows what takes effect on expiry, so refresh at the first
+  // deadline instead of guessing the state. Scheduled before rendering, so an
+  // error there cannot stop the refresh.
+  const delays = [timer, ...[...overrides, ...allowances].map(rule => rule.timer)].filter(
+    value => value > 0
+  );
+  utils.setTimer(
+    checkBlocking,
+    Math.min(REFRESH_INTERVAL.blocking, ...delays.map(delay => delay * 1000))
+  );
+
   updateBlockingStatus(blocking);
   const now = performance.now();
   const deadlines = renderBlockingTimers(data);
 
-  // One clock drives the dialog and sidebar. Only FTL knows what takes effect
-  // on expiry, so refresh at the first deadline instead of guessing the state.
+  // One clock drives the dialog and sidebar
   clearTimeout(countdown);
   function tick() {
     const elapsed = (performance.now() - now) / 1000;
@@ -67,13 +77,6 @@ function showBlocking(data) {
   }
 
   tick();
-  const delays = [timer, ...[...overrides, ...allowances].map(rule => rule.timer)].filter(
-    value => value > 0
-  );
-  utils.setTimer(
-    checkBlocking,
-    Math.min(REFRESH_INTERVAL.blocking, ...delays.map(delay => delay * 1000))
-  );
 }
 
 function updateBlockingStatus(blocking) {
@@ -117,28 +120,61 @@ function updateBlockingStatus(blocking) {
   }
 }
 
+// Anything but FTL's blocking state, e.g., a page from a proxy, counts as a failed request
+function isBlockingReply(data) {
+  return (
+    typeof data?.blocking === "string" &&
+    Array.isArray(data.overrides) &&
+    Array.isArray(data.allowances)
+  );
+}
+
+function checkBlockingFailed(data) {
+  apiFailure(data);
+  $("#blocking-list").html(
+    '<li class="list-group-item text-danger">Could not refresh the timers.</li>'
+  );
+  utils.setTimer(checkBlocking, 3 * REFRESH_INTERVAL.blocking);
+}
+
 let blockingRequest;
 function checkBlocking() {
   if (changingBlocking || blockingRequest) {
     return;
   }
 
-  blockingRequest = $.get(document.body.dataset.apiurl + "/dns/blocking")
-    .done(showBlocking)
-    .fail((data, status) => {
-      if (status === "abort") {
-        return;
-      }
-
-      apiFailure(data);
-      $("#blocking-list").html(
-        '<li class="list-group-item text-danger">Could not refresh the timers.</li>'
-      );
-      utils.setTimer(checkBlocking, 3 * REFRESH_INTERVAL.blocking);
-    })
+  blockingRequest = $.ajax({
+    url: document.body.dataset.apiurl + "/dns/blocking",
+    dataType: "json",
+  })
+    // Reset first, jQuery skips the remaining callbacks if one throws
     .always(() => {
       blockingRequest = null;
+    })
+    .done((data, status, xhr) => {
+      if (isBlockingReply(data)) {
+        showBlocking(data);
+      } else {
+        checkBlockingFailed(xhr);
+      }
+    })
+    .fail((xhr, status) => {
+      if (status !== "abort") {
+        checkBlockingFailed(xhr);
+      }
     });
+}
+
+function changeBlockingFailed(data) {
+  apiFailure(data);
+  const message = data.responseJSON?.error?.message ?? "Could not change blocking.";
+  if ($("#customDisableModal").hasClass("show")) {
+    $("#blocking-error").text(message);
+  } else {
+    utils.showAlert("error", "", "Blocking", message);
+  }
+
+  utils.setTimer(checkBlocking, 1000);
 }
 
 function changeBlocking(request, done) {
@@ -154,28 +190,25 @@ function changeBlocking(request, done) {
   $.ajax({
     url: document.body.dataset.apiurl + "/dns/blocking",
     method: "POST",
+    dataType: "json",
     contentType: "application/json; charset=utf-8",
     data: JSON.stringify(request),
   })
-    .done(data => {
-      showBlocking(data);
-      done?.();
-    })
-    .fail(data => {
-      apiFailure(data);
-      const message = data.responseJSON?.error?.message ?? "Could not change blocking.";
-      if ($("#customDisableModal").hasClass("show")) {
-        $("#blocking-error").text(message);
-      } else {
-        utils.showAlert("error", "", "Blocking", message);
-      }
-
-      utils.setTimer(checkBlocking, 1000);
-    })
+    // Reset first, jQuery skips the remaining callbacks if one throws
     .always(() => {
       changingBlocking = false;
       $("#customDisableModal button").prop("disabled", false);
-    });
+    })
+    .done((data, status, xhr) => {
+      if (!isBlockingReply(data)) {
+        changeBlockingFailed(xhr);
+        return;
+      }
+
+      showBlocking(data);
+      done?.();
+    })
+    .fail(changeBlockingFailed);
 }
 
 function testCookies() {

@@ -203,7 +203,7 @@ function clientTimerButton(client, name, domain = null) {
 }
 
 // Show the state reported by FTL. Returns the entries counting down
-function renderBlockingTimers({ blocking, timer, overrides, allowances }) {
+function renderBlockingTimers({ blocking, timer, overrides = [], allowances = [] }) {
   const rules = [...overrides, ...allowances];
   clientTimers = new Set(
     rules.filter(rule => rule.client).map(rule => timerKey(rule.client, rule.domain))
